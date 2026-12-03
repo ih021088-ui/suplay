@@ -4,3 +4,8 @@
 __pycache__/
 .ipynb_checkpoints/
 .env
+.vapid_private_key
+.auth_pepper
+.smtp.json
+*.bak*
+KakaoTalk_*.png
