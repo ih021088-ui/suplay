@@ -1,0 +1,6 @@
+.kakao_key
+*.db
+*.log
+__pycache__/
+.ipynb_checkpoints/
+.env

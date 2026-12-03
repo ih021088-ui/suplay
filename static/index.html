@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SU:PLAY</title>
+<style>
+:root{--navy:#12294d;--green:#22a55a;--lime:#a6f06b;--limeSoft:#e4f9d3;--limeTxt:#1d6b2f;--ink:#111827;--sub:#6b7280;--line:#eceff3;--chip:#f2f4f7;--red:#ef4444;--redSoft:#fff0ef;--blue:#2563eb;--blueSoft:#e8f0ff;--bg:#fff}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Pretendard,-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1120px;margin:auto;padding:0 20px}
+/* header */
+header{background:#fff;position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:20px;height:60px}
+.logo{font-weight:900;font-size:24px;letter-spacing:-1px;color:var(--navy);font-style:italic}.logo b{color:var(--green)}
+.tabs{display:flex;gap:18px}
+.tabs a{font-weight:700;font-size:16px;color:#9ca3af;padding:6px 0}.tabs a.on{color:var(--ink)}
+.sp{flex:1}
+.ib{background:none;border:0;padding:6px;border-radius:50%;display:flex;align-items:center;gap:6px;color:var(--ink)}
+.ib:hover{background:var(--chip)}
+.me{font-size:13px;font-weight:600;background:var(--chip);border-radius:99px;padding:6px 12px;border:0}
+/* chips */
+.chip{display:inline-flex;align-items:center;gap:4px;border:0;background:var(--chip);color:#374151;border-radius:99px;padding:7px 14px;font-size:14px;white-space:nowrap}
+.chip.on{background:var(--limeSoft);color:var(--limeTxt);font-weight:700}
+.qchips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 6px;scrollbar-width:none}
+.qchips .chip{background:#fff;box-shadow:0 1px 6px #0002;padding:8px 14px}
+.qchips .chip.on{box-shadow:0 0 0 2px var(--green) inset}
+/* banner */
+.banner{position:relative;border-radius:20px;overflow:hidden;height:190px;margin:12px 0 22px;background:var(--navy);color:#fff}
+.slide{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 36px;opacity:0;transition:opacity .5s;pointer-events:none}
+.slide.on{opacity:1;pointer-events:auto}
+.slide h2{margin:0 0 6px;font-size:28px;letter-spacing:-.5px}.slide p{margin:0;font-size:16px;opacity:.9}
+.slide .em{position:absolute;right:30px;top:50%;transform:translateY(-50%);font-size:110px;opacity:.95}
+.dots{position:absolute;bottom:12px;left:36px;display:flex;gap:6px}
+.dots i{width:7px;height:7px;border-radius:9px;background:#fff6}.dots i.on{width:20px;background:#fff}
+.s1{background:linear-gradient(110deg,#12294d,#1c4a7a)}.s2{background:linear-gradient(110deg,#166534,#22a55a)}.s3{background:linear-gradient(110deg,#365314,#6fbf2f)}
+/* layout */
+.layout{display:grid;grid-template-columns:230px 1fr;gap:36px;align-items:start}
+.filters h4{margin:18px 0 8px;font-size:14px}.filters h4:first-child{margin-top:0}
+.filters .grp{display:flex;gap:6px;flex-wrap:wrap}
+.fbtn{display:none}
+/* date strip */
+.dates{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.d{flex:0 0 auto;width:52px;height:64px;border-radius:12px;border:0;background:var(--chip);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;color:#6b7280;position:relative}
+.d b{font-size:16px;color:var(--ink)}
+.d.sat{color:var(--blue)}.d.sun{color:var(--red)}
+.d.on{background:#0b0f14;color:#fff}.d.on b{color:#fff}.d.on small{color:var(--lime)}
+.d .dot{position:absolute;bottom:5px;width:4px;height:4px;border-radius:9px;background:var(--green)}
+.d.all{width:56px}
+.bar2{display:flex;align-items:center;gap:8px;margin:6px 0 14px;flex-wrap:wrap}
+.search{flex:1;min-width:140px;border:1px solid var(--line);border-radius:99px;padding:8px 16px;font:inherit;background:#fff}
+.cta2{background:var(--navy);color:#fff;border:0;border-radius:99px;padding:9px 18px;font-weight:700}
+/* rows */
+.row{display:flex;gap:16px;align-items:center;padding:14px 0;cursor:pointer;border-radius:12px}
+.row:hover .ttl{text-decoration:underline}
+.thumb{flex:0 0 auto;width:150px;height:92px;border-radius:12px;position:relative;display:flex;align-items:center;justify-content:center;font-size:42px;overflow:hidden}
+.thumb em{position:absolute;left:6px;top:6px;font-style:normal;font-size:11px;font-weight:700;background:#fff;color:var(--blue);border-radius:6px;padding:1px 7px}
+.g-축구{background:linear-gradient(135deg,#2f9e44,#69c35a)}.g-풋살{background:linear-gradient(135deg,#0f766e,#34b3a0)}
+.g-농구{background:linear-gradient(135deg,#ea580c,#f59e0b)}.g-배드민턴{background:linear-gradient(135deg,#7c3aed,#a78bfa)}
+.g-러닝{background:linear-gradient(135deg,#1d4ed8,#60a5fa)}
+.info{flex:1;min-width:0}
+.t1{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px}
+.t1.red{color:var(--red)}.t1.blue{color:var(--blue)}.t1.gray{color:#9ca3af}
+.bdg{font-size:11px;font-weight:600;border-radius:6px;padding:1px 7px;background:var(--redSoft);color:var(--red)}
+.bdg.blue{background:var(--blueSoft);color:var(--blue)}.bdg.gray{background:var(--chip);color:var(--sub)}
+.ttl{font-weight:700;font-size:16px;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m2{font-size:13px;color:var(--sub)}.m2 b{color:#374151}
+.heart{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;font-size:12px;color:#9ca3af;background:none;border:0;padding:4px 8px}
+.heart svg{width:26px;height:26px}
+.heart.on{color:var(--red)}.heart.on svg{fill:var(--red);stroke:var(--red)}
+.empty{text-align:center;color:var(--sub);padding:60px 0}
+.sep{border:0;border-top:1px solid var(--line);margin:0}
+/* detail */
+.back{display:inline-block;margin:16px 0;color:var(--sub);font-size:14px}
+.dhero{height:200px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:90px;position:relative;color:#fff}
+.dhero span{position:absolute;left:18px;bottom:14px;font-size:14px;font-weight:700;background:#0006;border-radius:99px;padding:3px 12px}
+.dgrid{display:grid;grid-template-columns:1fr 360px;gap:40px;align-items:start;margin-top:8px}
+.dgrid h2{font-size:20px;margin:30px 0 12px}
+.dgrid h1{font-size:24px;margin:20px 0 0;letter-spacing:-.5px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips .chip{cursor:default}.chips .chip.hl{background:var(--blueSoft);color:var(--blue)}
+.host{display:flex;align-items:center;gap:10px;font-weight:700}
+.av{width:40px;height:40px;border-radius:50%;background:var(--chip);display:flex;align-items:center;justify-content:center;color:var(--sub);font-weight:700}
+.avg{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:#374151}
+.dist{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:end;height:170px}
+.col{display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;font-size:12px;color:var(--sub)}
+.col .tr{width:100%;flex:1;background:var(--chip);border-radius:10px 10px 0 0;display:flex;align-items:flex-end;overflow:hidden}
+.col .fl{width:100%;background:#facc15;min-height:4px}
+.col b{color:var(--ink);font-size:14px;margin-top:6px}
+.mem{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.mem .n{font-weight:700}
+.side{position:sticky;top:76px;border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 2px 14px #0000000d}
+.side .l{display:flex;gap:10px;align-items:center;font-weight:800;font-size:17px;margin-bottom:10px}
+.prog{border-radius:12px;padding:12px 14px;margin:14px 0 16px;background:var(--redSoft);color:var(--red)}
+.prog.ok{background:var(--limeSoft);color:var(--limeTxt)}.prog.off{background:var(--chip);color:var(--sub)}
+.prog .bg{height:8px;border-radius:9px;background:#0000001a;margin-top:8px;overflow:hidden}.prog .bg i{display:block;height:100%;border-radius:9px;background:currentColor}
+.acts{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding-top:12px;margin-bottom:12px}
+.big{display:block;width:100%;border:0;border-radius:99px;padding:16px;font-size:17px;font-weight:800;background:var(--lime);color:var(--limeTxt)}
+.big:disabled{background:var(--chip);color:#9ca3af;cursor:default}
+.big.out{background:#fff;border:1px solid var(--line);color:var(--ink)}
+details.acc{border-bottom:1px solid var(--line);padding:14px 0}
+details.acc summary{font-weight:700;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+details.acc summary::after{content:"⌄";color:var(--sub)}
+details.acc[open] summary::after{content:"⌃"}
+details.acc p{color:#4b5563;margin:10px 0 0;font-size:14px}
+.link{color:var(--limeTxt);font-weight:600;font-size:13px;background:none;border:0;padding:0 4px;text-decoration:underline}
+.sm{border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 10px;font-size:13px}
+/* forms */
+label{display:block;font-weight:700;margin:14px 0 6px;font-size:14px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid #dfe3e8;border-radius:10px;font:inherit;background:#fff}
+.frow{display:flex;gap:10px;flex-wrap:wrap}.frow>*{flex:1;min-width:130px}
+.err{color:var(--red);min-height:1.2em;margin-top:8px;font-size:14px}
+dialog{border:0;border-radius:20px;padding:24px;width:min(520px,92vw);box-shadow:0 20px 60px #0006;max-height:90vh}
+dialog::backdrop{background:#0007}
+dialog h3{margin:0 0 4px;font-size:20px;color:var(--navy)}
+.pri{background:var(--lime);color:var(--limeTxt);border:0;border-radius:99px;padding:12px 20px;font-weight:800}
+.ghost{background:#fff;border:1px solid #dfe3e8;border-radius:99px;padding:12px 20px;font-weight:600}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.meta{color:var(--sub);font-size:13px}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;z-index:99}
+footer{color:#9ca3af;font-size:12px;text-align:center;padding:40px 0 30px}
+@media(max-width:860px){
+ .layout{grid-template-columns:1fr;gap:0}
+ .filters{display:none;background:#fafbfc;border-radius:14px;padding:14px;margin-bottom:12px}.filters.open{display:block}
+ .fbtn{display:inline-flex}
+ .dgrid{grid-template-columns:1fr;gap:0}.side{position:static;order:-1;margin-top:16px}
+ .slide h2{font-size:21px}.slide .em{font-size:70px;right:16px}.slide{padding:0 22px}.dots{left:22px}
+ .thumb{width:96px;height:78px;font-size:30px}.thumb em{display:none}
+ .wrap{padding:0 16px}.tabs{gap:12px}.top{gap:10px}
+}
+</style></head><body>
+<header><div class="wrap top">
+  <a href="#/" class="logo">SU<b>:</b>PLAY</a>
+  <nav class="tabs"><a href="#/" data-r="list">모집</a><a href="#/comm" data-r="comm">커뮤니티</a></nav>
+  <div class="sp"></div>
+  <a href="#/fav" class="ib" title="관심 모집" id="favlink"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.5 5c2 0 3.5 1.2 5.5 3.2C14 6.2 15.500 5 17.500 5 21 5 22.800 8.600 21.500 11.800 19.500 16.400 12 21 12 21z"/></svg></a>
+  <button class="me" id="who"></button>
+</div></header>
+<main class="wrap" id="main"></main>
+<footer>SU:PLAY · 수원대학교 학생을 위한 운동 매칭 및 커뮤니티 플랫폼</footer>
+<dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const EMO={'축구':'⚽','풋살':'🥅','농구':'🏀','배드민턴':'🏸','러닝':'🏃'};
+const DOW=['일','월','화','수','목','금','토'];
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const HEART='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.5 5c2 0 3.5 1.2 5.5 3.2C14 6.2 15.5 5 17.5 5 21 5 22.8 8.6 21.5 11.8 19.5 16.4 12 21 12 21z"/></svg>';
+let META={sports:[],levels:[]},ME=null,ALL=[],TIMER=null;
+const F={sport:'',date:'',levels:new Set(),urgent:false,soon:false,after:'',hide:false,beginner:false,q:''};
+try{ME=JSON.parse(localStorage.getItem('suplay_me')||'null')}catch(e){}
+
+async function api(path,method='GET',body){
+  const h={'Content-Type':'application/json'};if(ME)h['X-Uid']=ME.id;
+  const r=await fetch('api/'+path,{method,headers:h,body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.detail||'오류가 발생했습니다');return j;
+}
+function setMe(u){ME=u;try{u?localStorage.setItem('suplay_me',JSON.stringify(u)):localStorage.removeItem('suplay_me')}catch(e){}renderWho()}
+function renderWho(){const w=$('#who');w.textContent=ME?ME.nickname:'로그인';w.onclick=()=>ME?profileDlg():authDlg()}
+function open_(h){const d=$('#dlg');d.innerHTML=h;d.showModal();return d}
+function close_(){$('#dlg').close()}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+function needLogin(){if(!ME){authDlg();return true}return false}
+const remain=p=>p.capacity-p.count;
+const urgent=p=>!p.closed&&remain(p)<=2;
+const soon=p=>!p.closed&&!urgent(p)&&p.count/p.capacity>=.7;
+const fmtDate=p=>{const d=parse(p.date);return `${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) ${p.time}`};
+
+/* ---------- 프로필 / 로그인 ---------- */
+const DETAIL={'축구':[['position','주 포지션'],['career','운동 경력']],'풋살':[['position','주 포지션'],['career','운동 경력']],'농구':[['position','주 포지션'],['career','운동 경력']],'배드민턴':[['career','구력'],['grade','급수 (예: D조)']],'러닝':[['pace','평균 페이스 (예: 6\'00"/km)'],['distance','주행 거리 (예: 5km)']]};
+function detailForm(sports,det={}){return sports.map(s=>`<div class="card"><b>${EMO[s]} ${s}</b><div class="frow">${(DETAIL[s]||[]).map(([k,l])=>`<div><label style="font-weight:400;font-size:13px;margin-top:8px">${l}</label><input data-s="${s}" data-k="${k}" value="${esc((det[s]||{})[k]||'')}"></div>`).join('')}</div></div>`).join('')}
+function collect(d){
+  const sports=[...d.querySelectorAll('.sp-chk.on')].map(b=>b.dataset.v);
+  const level='입문자';
+  const details={};d.querySelectorAll('input[data-s]').forEach(i=>{if(sports.includes(i.dataset.s)&&i.value.trim())(details[i.dataset.s]??={})[i.dataset.k]=i.value.trim()});
+  return {sports,level,details};
+}
+function profileFields(u){return `<label>주로 하는 운동</label><div class="chips">${META.sports.map(s=>`<button type="button" class="chip sp-chk ${u.sports.includes(s)?'on':''}" data-v="${s}">${EMO[s]} ${s}</button>`).join('')}</div>
+<p class="meta" style="margin:10px 0 0">운동 수준은 모집글을 올리거나 참가 신청할 때 종목별로 선택해요.</p>
+<div id="det">${detailForm(u.sports,u.details)}</div>`}
+function wireProfile(d,base={}){d.onclick=e=>{const b=e.target.closest('.chip');if(!b)return;
+  if(b.classList.contains('sp-chk')){b.classList.toggle('on');const c=collect(d);d.querySelector('#det').innerHTML=detailForm(c.sports,{...base,...c.details})}
+}}
+function authDlg(mode='login'){
+  const su=mode==='signup';
+  const d=open_(`<h3>${su?'회원가입':'로그인'}</h3><p class="meta">공개 서버입니다. 실명·학번·비밀번호는 입력하지 말고 닉네임만 사용하세요.</p>
+  <label>닉네임</label><input id="nick" maxlength="12" placeholder="1~12자">
+  ${su?profileFields({sports:[],level:'입문자',details:{}}):''}
+  <div class="err" id="err"></div>
+  <div class="frow" style="margin-top:14px"><button class="ghost" id="sw">${su?'로그인으로':'처음이에요 (회원가입)'}</button><button class="pri" id="ok">${su?'가입하기':'로그인'}</button></div>`);
+  if(su)wireProfile(d);
+  d.querySelector('#sw').onclick=()=>authDlg(su?'login':'signup');
+  d.querySelector('#ok').onclick=async()=>{try{const nickname=d.querySelector('#nick').value;
+    setMe(await api(su?'signup':'login','POST',su?{nickname,...collect(d)}:{nickname}));close_();route()}catch(e){d.querySelector('#err').textContent=e.message}};
+}
+async function profileDlg(){
+  try{setMe(await api('me'))}catch(e){}
+  const d=open_(`<h3>내 프로필 · ${esc(ME.nickname)}</h3><div class="meta">매너 점수 👍 ${ME.manner}</div>${profileFields(ME)}
+  <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="lo">로그아웃</button><button class="pri" id="ok">저장</button></div>`);
+  wireProfile(d,ME.details);
+  d.querySelector('#lo').onclick=()=>{setMe(null);close_();route()};
+  d.querySelector('#ok').onclick=async()=>{try{setMe(await api('me','PUT',collect(d)));close_();route()}catch(e){d.querySelector('#err').textContent=e.message}};
+}
+
+/* ---------- 모집 목록 ---------- */
+function filtered(favOnly){
+  const q=F.q.trim().toLowerCase();
+  return ALL.filter(p=>!p.past&&(!favOnly||p.faved)&&(!F.date||p.date===F.date)&&(!F.sport||p.sport===F.sport)
+   &&(!F.levels.size||!p.levels.length||p.levels.some(l=>F.levels.has(l)))&&(!F.beginner||!p.levels.length||p.levels.some(l=>['초급자','입문자'].includes(l)))
+   &&(!F.hide||!p.closed)&&(!F.urgent||urgent(p))&&(!F.soon||soon(p))&&(!F.after||p.time>=F.after)
+   &&(!q||(p.title+p.place+p.host).toLowerCase().includes(q)));
+}
+function rowHtml(p){
+  const cls=p.closed?'gray':urgent(p)?'red':soon(p)?'blue':'';
+  const badge=p.closed?'<span class="bdg gray">마감</span>':urgent(p)?`<span class="bdg">${remain(p)}자리남음</span>`:soon(p)?'<span class="bdg blue">확정임박</span>':'';
+  return `<div class="row" data-open="${p.id}"><div class="thumb g-${esc(p.sport)}">${EMO[p.sport]||'🏅'}<em>${esc(lvLabel(p))}</em></div>
+  <div class="info"><div class="t1 ${cls}">${esc(p.time)} ${badge}</div><div class="ttl">${esc(p.title)}</div>
+  <div class="m2"><b>${esc(p.sport)}</b> · ${p.count}/${p.capacity}명 · 📍 ${esc(p.place)}</div></div>
+  <button class="heart ${p.faved?'on':''}" data-fav="${p.id}" title="관심">${HEART}<span>${p.fav_count||''}</span></button></div>`;
+}
+function rowsHtml(favOnly){
+  const list=filtered(favOnly);
+  if(!list.length)return `<div class="empty">${favOnly?'관심 표시한 모집이 없어요.':'조건에 맞는 모집이 없어요.<br>첫 모집글을 올려보세요!'}</div>`;
+  let last='',out='';
+  for(const p of list){
+    if(!F.date&&p.date!==last){last=p.date;const d=parse(p.date);const t=ymd(new Date())===p.date?'오늘':'';out+=`<h4 style="margin:18px 0 0;font-size:14px;color:var(--sub)">${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) ${t}</h4>`}
+    out+=rowHtml(p)+'<hr class="sep">';
+  }
+  return out;
+}
+function dateStrip(){
+  const has=new Set(ALL.filter(p=>!p.past).map(p=>p.date));const today=new Date();
+  let h=`<button class="d all ${F.date?'':'on'}" data-date=""><b>전체</b></button>`;
+  for(let i=0;i<15;i++){const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()+i);const k=ymd(d),w=d.getDay();
+    h+=`<button class="d ${w===6?'sat':w===0?'sun':''} ${F.date===k?'on':''}" data-date="${k}"><small>${i?DOW[w]:'오늘'}</small><b>${d.getDate()}</b>${has.has(k)?'<i class="dot"></i>':''}</button>`}
+  return h;
+}
+function filterPanel(){
+  const t=(k,label,on)=>`<button class="chip ${on?'on':''}" data-f="${k}">${label}</button>`;
+  return `<h4>상태</h4><div class="grp">${t('urgent','마감임박',F.urgent)}${t('soon','확정임박',F.soon)}</div>
+  <h4>시간</h4><div class="grp">${t('t18','18시 이후',F.after==='18:00')}${t('t20','20시 이후',F.after==='20:00')}</div>
+  <h4>종목</h4><div class="grp">${META.sports.map(s=>`<button class="chip ${F.sport===s?'on':''}" data-sport="${s}">${EMO[s]} ${s}</button>`).join('')}</div>
+  <h4>실력</h4><div class="grp">${META.levels.slice().reverse().map(l=>`<button class="chip ${F.levels.has(l)?'on':''}" data-lv="${l}">${l}</button>`).join('')}</div>
+  <h4>기타</h4><div class="grp">${t('beginner','🔰 입문자 환영',F.beginner)}</div>`;
+}
+const SLIDES=[['s1','동아리 없이, 오늘 저녁 운동','회비·정기 모임 부담 없이 원하는 종목과 시간에 맞춰 참여하세요','🏃'],
+ ['s2','인원이 부족하신가요?','풋살 10명 중 8명이 모였다면, 남은 2명을 SU:PLAY에서 바로 모집해요','🥅'],
+ ['s3','나와 비슷한 사람과 함께','선출부터 입문자까지 5단계 수준으로 딱 맞는 상대를 찾아요','🤝']];
+async function renderList(favOnly=false,fetch_=true){
+  if(fetch_){try{ALL=await api('posts')}catch(e){ALL=[]}}
+  const keep=document.querySelector('.filters.open')?true:false;
+  $('#main').innerHTML=`${favOnly?'<h2 style="margin:24px 0 4px">관심 모집</h2>':`
+  <div class="qchips" id="qc">${META.sports.map(s=>`<button class="chip ${F.sport===s?'on':''}" data-sport="${s}">${EMO[s]} ${s}</button>`).join('')}
+   <button class="chip ${F.beginner?'on':''}" data-f="beginner">🔰 입문자 환영</button><button class="chip ${F.urgent?'on':''}" data-f="urgent">🔥 마감임박</button></div>
+  <div class="banner" id="bn">${SLIDES.map((s,i)=>`<div class="slide ${s[0]} ${i?'':'on'}"><h2>${s[1]}</h2><p>${s[2]}</p><div class="em">${s[3]}</div></div>`).join('')}<div class="dots">${SLIDES.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>`}
+  <div class="layout" style="${favOnly?'margin-top:16px':''}"><aside class="filters ${keep?'open':''}" id="fp">${filterPanel()}</aside>
+  <section><div class="dates" id="ds">${dateStrip()}</div>
+   <div class="bar2"><button class="chip fbtn" id="fb">⚙ 필터</button><button class="chip ${F.hide?'on':''}" data-f="hide">마감 가리기</button>
+   <input class="search" id="q" placeholder="제목·장소·모집자 검색" value="${esc(F.q)}"><button class="cta2" id="new">+ 모집글 작성</button></div>
+   <div id="rows">${rowsHtml(favOnly)}</div></section></div>`;
+  const m=$('#main');
+  m.onclick=e=>{
+    const f=e.target.closest('[data-f]');if(f){const k=f.dataset.f;
+      if(k==='urgent'||k==='soon'||k==='hide'||k==='beginner')F[k]=!F[k];
+      else if(k==='t18')F.after=F.after==='18:00'?'':'18:00';else if(k==='t20')F.after=F.after==='20:00'?'':'20:00';
+      return renderList(favOnly,false)}
+    const s=e.target.closest('[data-sport]');if(s){F.sport=F.sport===s.dataset.sport?'':s.dataset.sport;return renderList(favOnly,false)}
+    const l=e.target.closest('[data-lv]');if(l){const v=l.dataset.lv;F.levels.has(v)?F.levels.delete(v):F.levels.add(v);return renderList(favOnly,false)}
+    const dd=e.target.closest('[data-date]');if(dd){F.date=dd.dataset.date;return renderList(favOnly,false)}
+    const h=e.target.closest('[data-fav]');if(h){e.stopPropagation();return toggleFav(+h.dataset.fav,favOnly)}
+    const r=e.target.closest('[data-open]');if(r){location.hash='#/post/'+r.dataset.open;return}
+    if(e.target.closest('#fb'))$('#fp').classList.toggle('open');
+    if(e.target.closest('#new')&&!needLogin())postDlg();
+  };
+  const q=$('#q');q.oninput=()=>{F.q=q.value;$('#rows').innerHTML=rowsHtml(favOnly)};
+  startBanner();
+}
+function startBanner(){
+  clearInterval(TIMER);const bn=$('#bn');if(!bn)return;let i=0;
+  TIMER=setInterval(()=>{if(!document.body.contains(bn)){clearInterval(TIMER);return}
+    const s=bn.querySelectorAll('.slide'),d=bn.querySelectorAll('.dots i');s[i].classList.remove('on');d[i].classList.remove('on');i=(i+1)%s.length;s[i].classList.add('on');d[i].classList.add('on')},4000);
+}
+async function toggleFav(id,favOnly){
+  if(needLogin())return;
+  const p=ALL.find(x=>x.id===id);if(!p)return;
+  try{await api(`posts/${id}/fav`,p.faved?'DELETE':'POST');p.fav_count+=p.faved?-1:1;p.faved=!p.faved;
+    if(location.hash.startsWith('#/post/'))renderDetail(id);else renderList(favOnly,false)}catch(e){toast(e.message)}
+}
+
+/* ---------- 상세 ---------- */
+const LV_ASC=['입문자','초급자','중급자','숙련자','선수 출신'];
+function lvLabel(p){const a=LV_ASC.filter(l=>(p.levels||[]).includes(l)).reverse();return a.length?a.join('·'):'누구나'}
+async function renderDetail(id){
+  clearInterval(TIMER);
+  let p;try{p=await api('posts/'+id);ALL=await api('posts')}catch(e){$('#main').innerHTML=`<div class="empty">${esc(e.message)}<br><a class="link" href="#/">목록으로</a></div>`;return}
+  const mine=ME&&p.host_id===ME.id,people=[{id:p.host_id,nickname:p.host,level:p.host_level,host:1},...p.members];
+  const cnt=LV_ASC.map(l=>people.filter(m=>m.level===l).length);
+  const avg=LV_ASC[Math.round(people.reduce((a,m)=>a+Math.max(0,LV_ASC.indexOf(m.level)),0)/people.length)];
+  const involved=ME&&(mine||p.joined);
+  const red=!p.closed&&!p.past&&remain(p)<=3;
+  const prog=p.past?`<div class="prog off">이미 종료된 모집이에요</div>`:p.closed?`<div class="prog off">모집이 마감되었어요 (${p.count}/${p.capacity}명)</div>`
+   :`<div class="prog ${red?'':'ok'}">${red?'🔥':'🙌'} 마감까지 <b>${remain(p)}자리</b> 남았어요!<div class="bg"><i style="width:${Math.min(100,p.count/p.capacity*100)}%"></i></div></div>`;
+  let cta;
+  if(mine)cta=`<button class="big out" id="del">내 모집글 삭제</button>`;
+  else if(p.joined)cta=`<button class="big out" id="leave">신청 취소</button>`;
+  else cta=`<button class="big" id="join" ${p.closed||p.past?'disabled':''}>${p.past?'종료됨':p.closed?'마감되었어요':'신청하기'}</button>`;
+  const sim=ALL.filter(x=>x.id!==p.id&&!x.past&&x.sport===p.sport).slice(0,3);
+  $('#main').innerHTML=`<a class="back" href="#/">← 모집 목록</a>
+  <div class="dhero g-${esc(p.sport)}">${EMO[p.sport]||'🏅'}<span>${esc(p.sport)}</span></div>
+  <div class="dgrid"><div>
+   <h1>${esc(p.title)}</h1>
+   <h2>모집 정보</h2><div class="chips"><span class="chip">${esc(p.sport)}</span><span class="chip">${esc(lvLabel(p)==='누구나'?'모든 레벨':lvLabel(p)+'만 모집')}</span><span class="chip">${p.capacity}명 모집</span><span class="chip">현재 ${p.count}명</span><span class="chip hl">참가비 무료</span></div>
+   <h2 style="font-size:14px;color:var(--sub);font-weight:400;margin-bottom:8px">모집자</h2>
+   <div class="host"><div class="av">${esc(p.host.slice(0,1))}</div>${esc(p.host)}</div>
+   ${p.note?`<h2>상세 설명</h2><div style="white-space:pre-wrap">${esc(p.note)}</div>`:''}
+   <h2>참여자 레벨</h2><div class="avg">🏅 평균 레벨 <b>${esc(avg)}</b></div>
+   <div class="dist">${LV_ASC.map((l,i)=>{const pc=Math.round(cnt[i]/people.length*100);return `<div class="col"><div class="tr"><div class="fl" style="height:${pc}%"></div></div><b>${pc}%</b>${l}</div>`}).join('')}</div>
+   <h2>참여자 (${p.count}명)</h2>${people.map(m=>`<div class="mem"><div class="av">${esc(m.nickname.slice(0,1))}</div><span class="n">${m.host?'👑 ':''}${esc(m.nickname)}</span><span style="flex:1"></span>
+     ${involved&&p.past&&ME.id!==m.id?(p.praised.includes(m.id)?'<span class="meta">칭찬 완료</span>':`<button class="sm" data-praise="${m.id}">👍 매너 칭찬</button>`):''}</div>`).join('')}
+   <h2>위치</h2><div style="font-weight:700">📍 ${esc(p.place)}</div>${p.place_addr?`<div class="meta">${esc(p.place_addr)}</div>`:''}
+   <div style="margin-top:6px"><button class="link" id="cp">장소 복사</button><a class="link" target="_blank" rel="noopener" href="https://map.naver.com/p/search/${encodeURIComponent(p.place_addr?p.place+' '+p.place_addr:p.place)}">네이버 지도에서 보기 ↗</a></div>
+   <h2>이용 안내</h2>
+   <details class="acc"><summary>모집 진행 방식</summary><p>모집자가 작성한 일시와 장소에서 만나 운동합니다. 신청 인원이 필요 인원(모집자 포함)에 도달하면 모집이 자동으로 마감됩니다.</p></details>
+   <details class="acc"><summary>취소 및 노쇼 정책</summary><p>참가가 어려워지면 가능한 한 빨리 [신청 취소]를 눌러 다른 학생에게 자리를 넘겨주세요. 연락 없는 불참은 다른 참여자의 운동을 망칠 수 있어요.</p></details>
+   <details class="acc"><summary>안전 · 매너 유의사항</summary><p>충분한 준비운동을 하고, 부상 위험이 있으면 무리하지 마세요. 운동이 끝나면 함께한 참여자에게 👍 매너 칭찬을 남겨주세요.</p></details>
+   ${sim.length?`<h2>비슷한 모집</h2>${sim.map(rowHtml).join('<hr class="sep">')}`:''}
+  </div>
+  <aside class="side"><div class="l">📅 ${esc(fmtDate(p))}</div><div class="l">📍 ${esc(p.place)}</div><div class="l">💸 참가비 무료</div>
+   ${prog}<div class="acts"><button class="ib" id="share" title="링크 복사"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.600l6.800-4M8.600 13.400l6.800 4"/></svg></button>
+   <button class="heart ${p.faved?'on':''}" data-fav="${p.id}" style="flex-direction:row;gap:4px">${HEART}<span>${p.fav_count||''}</span></button></div>${cta}<div class="err" id="err"></div></aside></div>`;
+  const m=$('#main');
+  m.onclick=async e=>{
+    const t=e.target.closest('button,[data-open]');if(!t)return;
+    try{
+      if(t.dataset.open){location.hash='#/post/'+t.dataset.open;return}
+      if(t.dataset.fav){e.stopPropagation();return toggleFav(+t.dataset.fav)}
+      if(t.id==='join'){if(needLogin())return;levelDlg(p.sport,'참가 신청','신청하기',async lv=>{await api(`posts/${id}/join`,'POST',{level:lv});toast('신청했어요!');renderDetail(id)},p.levels);return}
+      else if(t.id==='leave'){await api(`posts/${id}/join`,'DELETE');renderDetail(id)}
+      else if(t.id==='del'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제할까요? (한 번 더)';return}await api(`posts/${id}`,'DELETE');location.hash='#/'}
+      else if(t.dataset.praise){await api(`posts/${id}/praise/${t.dataset.praise}`,'POST');renderDetail(id)}
+      else if(t.id==='cp'){copy(p.place)}
+      else if(t.id==='share'){copy(location.href)}
+    }catch(err){$('#err').textContent=err.message}
+  };
+}
+const LV_HINT={'선수 출신':'해당 종목 선수(엘리트) 경험이 있어요','숙련자':'오래 해서 실력에 자신 있어요','중급자':'규칙을 알고 꾸준히 해요','초급자':'해본 적은 있어요','입문자':'이제 막 시작했어요'};
+function levelDlg(sport,title,okText,cb,allow){allow=allow&&allow.length?allow:null;
+  const d=open_(`<h3>${esc(title)}</h3><p class="meta">${EMO[sport]||''} <b>${esc(sport)}</b> 기준으로 내 수준을 골라주세요. 비슷한 실력의 사람과 어울리는 데 쓰여요.</p>
+  <div id="lvs">${META.levels.slice().reverse().map(l=>`<button type="button" class="card lvopt" data-v="${l}" ${allow&&!allow.includes(l)?'disabled':''} style="display:block;width:100%;text-align:left;background:#fff;cursor:pointer;${allow&&!allow.includes(l)?'opacity:.4;cursor:not-allowed':''}"><b>${l}</b><div class="meta">${allow&&!allow.includes(l)?'이 모집에서는 받지 않는 수준이에요':(LV_HINT[l]||'')}</div></button>`).join('')}</div>
+  <div class="err" id="err"></div><div class="frow" style="margin-top:10px"><button class="ghost" id="c">취소</button><button class="pri" id="ok">${esc(okText)}</button></div>`);
+  let pick='';
+  d.querySelector('#lvs').onclick=e=>{const b=e.target.closest('.lvopt');if(!b||b.disabled)return;pick=b.dataset.v;d.querySelectorAll('.lvopt').forEach(x=>x.style.cssText=x.style.cssText.replace(/border-color:[^;]*;?/,'')+(x===b?';border-color:#22a55a;box-shadow:0 0 0 2px #22a55a inset':''))};
+  d.querySelector('#c').onclick=close_;
+  d.querySelector('#ok').onclick=async()=>{if(!pick){d.querySelector('#err').textContent='수준을 선택해주세요';return}
+    try{await cb(pick);close_()}catch(e){d.querySelector('#err').textContent=e.message}};
+}
+function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('복사했어요')).catch(()=>{const i=document.createElement('input');i.value=t;document.body.appendChild(i);i.select();try{document.execCommand('copy');toast('복사했어요')}catch(e){toast('복사하지 못했어요')}i.remove()})}
+
+/* ---------- 모집글 작성 ---------- */
+function postDlg(){
+  const today=ymd(new Date());
+  const d=open_(`<h3>모집글 작성</h3>
+  <div class="frow"><div><label>종목</label><select id="sport">${META.sports.map(s=>`<option ${s===F.sport?'selected':''}>${s}</option>`).join('')}</select></div>
+  <div></div></div>
+  <label>모집할 수준 <span class="meta">(아무것도 안 고르면 누구나)</span></label>
+  <div class="chips" id="lvc">${META.levels.slice().reverse().map(l=>`<button type="button" class="chip lvp" data-v="${l}">${l}</button>`).join('')}</div>
+  <label>내 수준 (선택한 종목 기준)</label><select id="hlv">${META.levels.slice().reverse().map(l=>`<option>${l}</option>`).join('')}</select>
+  <label>제목</label><input id="title" maxlength="40" placeholder="예) 오늘 저녁 풋살 2명 구해요">
+  <div class="frow"><div><label>날짜</label><input type="date" id="date" min="${today}" value="${today}"></div><div><label>시간</label><input type="time" id="time" value="19:00"></div></div>
+  <div class="frow"><div style="position:relative"><label>장소</label><input id="place" maxlength="40" autocomplete="off" placeholder="예) 수원대 대운동장"><div id="pl" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:260px;overflow:auto"></div><div class="meta" id="plsel" style="margin-top:4px"></div></div><div><label>필요 인원 (나 포함)</label><input type="number" id="cap" min="2" max="50" value="10"></div></div>
+  <label>하고 싶은 말 (선택)</label><textarea id="note" rows="3" maxlength="200" placeholder="준비물, 진행 방식 등"></textarea>
+  <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="c">취소</button><button class="pri" id="ok">올리기</button></div>`);
+  d.querySelector('#c').onclick=close_;
+  const lvSel=()=>[...d.querySelectorAll('.lvp.on')].map(b=>b.dataset.v);
+  const lvClick=e=>{const b=e.target.closest('.chip');if(!b)return;
+    if(b.classList.contains('lvp'))b.classList.toggle('on')};
+  d.querySelector('#lvc').onclick=lvClick;
+  let PL=null,tm=0;const pi=d.querySelector('#place'),pl=d.querySelector('#pl'),ps=d.querySelector('#plsel');
+  pi.oninput=()=>{PL=null;ps.textContent='';clearTimeout(tm);const q=pi.value.trim();if(q.length<2){pl.style.display='none';return}
+    tm=setTimeout(async()=>{try{const r=await api('places?q='+encodeURIComponent(q));
+      if(pi.value.trim()!==q)return;
+      if(!r.items.length){pl.style.display='none';return}
+      pl.innerHTML='<div class="meta" style="padding:8px 12px 2px">혹시 여기인가요?</div>'+r.items.map((x,i)=>`<div data-i="${i}" style="padding:9px 12px;cursor:pointer;border-top:1px solid var(--line)"><b>📍 ${esc(x.name)}</b> <span class="meta">${esc(x.cat)}</span><div class="meta">${esc(x.addr)}</div></div>`).join('');
+      pl.style.display='block';pl._items=r.items}catch(e){}},250)};
+  pl.onmousedown=e=>{const r=e.target.closest('[data-i]');if(!r)return;e.preventDefault();PL=pl._items[+r.dataset.i];pi.value=PL.name.slice(0,40);ps.textContent='✔ '+PL.addr;pl.style.display='none'};
+  pi.onblur=()=>setTimeout(()=>pl.style.display='none',150);
+  d.querySelector('#ok').onclick=async()=>{try{
+    const r=await api('posts','POST',{place_addr:PL?PL.addr:'',place_x:PL?PL.x:'',place_y:PL?PL.y:'',sport:$('#sport').value,level:lvSel().join(',')||'누구나',host_level:$('#hlv').value,title:$('#title').value,date:$('#date').value,time:$('#time').value,place:$('#place').value,capacity:+$('#cap').value,note:$('#note').value});
+    close_();location.hash='#/post/'+r.id}catch(e){d.querySelector('#err').textContent=e.message}};
+}
+
+/* ---------- 커뮤니티 ---------- */
+async function renderComm(){
+  clearInterval(TIMER);
+  const list=await api('community').catch(()=>[]);
+  $('#main').innerHTML=`<h2 style="margin:24px 0 12px">커뮤니티</h2><div class="card"><textarea id="body" rows="2" maxlength="300" placeholder="운동 후기, 팁, 같이 할 사람 구하는 얘기…"></textarea>
+  <div class="err" id="err"></div><div style="text-align:right"><button class="pri" id="go">글 올리기</button></div></div>
+  ${list.length?list.map(c=>`<div class="card"><div class="meta" style="display:flex;align-items:center;gap:6px"><b>${esc(c.nickname)}</b> · ${esc(c.created)}<span style="flex:1"></span>${ME&&ME.id===c.user_id?`<button class="sm" data-cdel="${c.id}">삭제</button>`:''}</div><div style="white-space:pre-wrap;margin-top:4px">${esc(c.body)}</div></div>`).join(''):'<div class="empty">첫 글을 남겨보세요.</div>'}`;
+  $('#main').onclick=async e=>{const b=e.target.closest('[data-cdel]');if(!b)return;
+    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 삭제?';return}
+    try{await api('community/'+b.dataset.cdel,'DELETE');renderComm()}catch(err){toast(err.message)}};
+  $('#go').onclick=async()=>{if(needLogin())return;try{await api('community','POST',{body:$('#body').value});renderComm()}catch(e){$('#err').textContent=e.message}};
+}
+
+/* ---------- 라우터 ---------- */
+function route(){
+  const h=location.hash||'#/';
+  document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',(h==='#/comm')===(a.dataset.r==='comm')&&!h.startsWith('#/fav')));
+  window.scrollTo(0,0);
+  if(h.startsWith('#/post/'))renderDetail(+h.slice(7));
+  else if(h==='#/comm')renderComm();
+  else if(h==='#/fav'){if(!ME){location.hash='#/';authDlg();return}renderList(true)}
+  else renderList(false);
+}
+window.onhashchange=route;
+(async()=>{META=await api('meta');renderWho();route()})();
+</script></body></html>
