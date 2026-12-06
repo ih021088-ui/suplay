@@ -267,6 +267,10 @@ const FREE={'러닝':{icon:'🏃',metric:'페이스',mine:'내 페이스',ask:'�
 // 러닝 페이스(1km당): 3분 00초부터 30초 간격으로 고른다 (저장 값은 '6분 30초/km' 형태의 글)
 const PACE_OPTS=[];for(let t=180;t<=600;t+=30)PACE_OPTS.push(`${t/60|0}분 ${String(t%60).padStart(2,'0')}초/km`);
 const paceSel=(id,cur)=>{const o=PACE_OPTS.slice();if(cur&&!o.includes(cur))o.push(cur);return `<select id="${id}"><option value="">선택 안 함</option>${o.map(v=>`<option${v===cur?' selected':''}>${esc(v)}</option>`).join('')}</select>`};
+// 러닝 모집 페이스: 3분~10분을 1분 간격 칩으로 여러 개 고른다. 저장은 글로: [5,6,7] → '5~7분/km', [4,6] → '4분, 6분/km'
+const WANT_MIN=[3,4,5,6,7,8,9,10];
+const wantText=list=>{const a=[...new Set(list)].sort((x,y)=>x-y);if(!a.length)return '';const g=[];for(const n of a){const l=g[g.length-1];if(l&&n===l[1]+1)l[1]=n;else g.push([n,n])}return g.map(([x,y])=>x===y?`${x}분`:`${x}~${y}분`).join(', ')+'/km'};
+const wantParse=t=>{const m=/^(\d+(?:~\d+)?분(?:, \d+(?:~\d+)?분)*)\/km$/.exec(t||'');if(!m)return null;const out=[];for(const part of m[1].split(', ')){const [x,y]=part.replace(/분/g,'').split('~').map(Number);for(let n=x;n<=(y||x);n++)out.push(n)}return out};
 const metricTxt=(sp,v)=>FREE[sp]?`${FREE[sp].icon} ${FREE[sp].metric} ${v||'미입력'}`:'';
 const DOW=['일','월','화','수','목','금','토'];
 const pad=n=>String(n).padStart(2,'0');
@@ -601,7 +605,9 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
   <div class="chips" id="lvc"><button type="button" class="chip lvp any on" data-v="누구나">아무나</button>${META.levels.slice().reverse().map(l=>`<button type="button" class="chip lvp" data-v="${l}">${l}</button>`).join('')}</div>
   <label>내 수준 (선택한 종목 기준)</label><select id="hlv">${META.levels.slice().reverse().map(l=>`<option>${l}</option>`).join('')}</select></div>
   <div id="runblock" hidden><label id="lbl-mine">내 페이스 <span class="meta">(선택)</span></label>${paceSel('pacesel','')}<input id="pace" maxlength="20" placeholder="예) 150" hidden>
-   <label id="lbl-want">모집하는 사람의 실력 · 페이스 <span class="meta">(직접 적어 주세요)</span></label><input id="want" maxlength="60" placeholder="예) 6~7분/km로 같이 뛰실 분, 초보도 환영"></div>
+   <label id="lbl-want">모집하는 사람의 실력 · 페이스 <span class="meta">(직접 적어 주세요)</span></label><div id="wantrun"><div class="chips" id="wantc"><button type="button" class="chip wp any on" data-v="0">아무나</button>${WANT_MIN.map(m=>`<button type="button" class="chip wp" data-v="${m}">${m}분</button>`).join('')}</div></div>
+   <p class="meta" id="wantold" hidden style="margin:6px 0 0"></p>
+   <input id="want" maxlength="60" placeholder="예) 에버리지 120~150, 초보도 환영" hidden></div>
   <label>제목 <span class="meta">(안 쓰면 자동으로 정해져요)</span></label><input id="title" maxlength="40" placeholder="예) 풋살 2명 구해요">
   <div class="frow"><div><label>날짜</label><input type="date" id="date" min="${today}" value="${today}"></div><div><label>시작</label><input type="time" id="time" value="19:00"></div><div><label>종료</label><input type="time" id="etime" value="21:00"></div></div>
   <div class="frow"><div style="position:relative"><label>장소</label><input id="place" maxlength="40" autocomplete="off" placeholder="예) 수원대 대운동장"><div id="pl" style="display:none;position:absolute;left:0;right:auto;min-width:min(360px,84vw);top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:260px;overflow:auto"></div><div class="meta" id="plsel" style="margin-top:4px"></div><div class="meta" id="plbase" style="margin-top:2px"></div></div><div><label>모집 인원 (나 제외)</label><input type="number" id="cap" min="1" max="49" value="9"></div></div>
@@ -611,7 +617,7 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
   {const st_=d.querySelector('#time'),et_=d.querySelector('#etime');let touched=false;et_.oninput=()=>{touched=true};
    st_.oninput=()=>{if(touched||!st_.value)return;const [h,m]=st_.value.split(':').map(Number);et_.value=`${pad((h+2)%24)}:${pad(m)}`}}
   const syncSport=()=>{const f=FREE[d.querySelector('#sport').value];d.querySelector('#lvblock').hidden=!!f;d.querySelector('#runblock').hidden=!f;{const run=d.querySelector('#sport').value==='러닝';d.querySelector('#pacesel').hidden=!run;d.querySelector('#pace').hidden=run}   // 러닝·볼링은 수준 대신 직접 입력
-    if(f){d.querySelector('#lbl-mine').innerHTML=`${f.mine} <span class="meta">(선택)</span>`;d.querySelector('#pace').placeholder=f.ph;d.querySelector('#lbl-want').innerHTML=`${f.want} <span class="meta">(직접 적어 주세요)</span>`;d.querySelector('#want').placeholder=f.wantPh}};
+    if(f){d.querySelector('#lbl-mine').innerHTML=`${f.mine} <span class="meta">(선택)</span>`;d.querySelector('#pace').placeholder=f.ph;const run_=d.querySelector('#sport').value==='러닝';d.querySelector('#lbl-want').innerHTML=`${f.want} <span class="meta">(${run_?'여러 개 선택할 수 있어요 · 1km당 분':'직접 적어 주세요'})</span>`;d.querySelector('#wantrun').hidden=!run_;d.querySelector('#want').hidden=run_;d.querySelector('#want').placeholder=f.wantPh}};
   syncSport();d.querySelector('#sport').addEventListener('input',syncSport);
   {const sp_=d.querySelector('#sport'),cp_=d.querySelector('#cap'),tt_=d.querySelector('#title');   // 제목을 비우면 올라갈 문구를 미리 보여준다
    const ph=()=>{tt_.placeholder=`${sp_.value} ${Math.max(1,+cp_.value||1)}명 구해요 (비우면 자동)`};ph();sp_.addEventListener('input',ph);cp_.addEventListener('input',ph)}
@@ -621,8 +627,13 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
     if(b===any){all.forEach(x=>x.classList.toggle('on',x===any))}                       // '아무나'를 누르면 나머지 해제
     else{b.classList.toggle('on');any.classList.remove('on');if(!all.some(x=>x!==any&&x.classList.contains('on')))any.classList.add('on')}};  // 수준을 고르면 '아무나' 해제, 다 끄면 '아무나'
   d.querySelector('#lvc').onclick=lvClick;
+  let wantTouched=false;   // 예전에 자유롭게 적은 글은 칩을 건드리기 전까지 그대로 유지
+  d.querySelector('#wantc').onclick=e=>{const b=e.target.closest('.wp');if(!b)return;wantTouched=true;
+    const all=[...d.querySelectorAll('#wantc .wp')],any=all[0];
+    if(b===any)all.forEach(x=>x.classList.toggle('on',x===any));
+    else{b.classList.toggle('on');any.classList.remove('on');if(!all.some(x=>x!==any&&x.classList.contains('on')))any.classList.add('on')}};
   let PL=null,tm=0;const pi=d.querySelector('#place'),pl=d.querySelector('#pl'),ps=d.querySelector('#plsel'),pb=d.querySelector('#plbase');
-  const drawBase=()=>{pb.innerHTML=POS?'📍 내 위치에서 가까운 순으로 보여줘요 · <button type="button" class="link" id="pcampus" style="padding:0 2px">수원대학교 기준으로</button>':'📍 수원대학교에서 가까운 순으로 보여줘요 · <button type="button" class="link" id="pme" style="padding:0 2px">내 위치로 검색</button>';
+  const drawBase=()=>{pb.innerHTML=POS?'<span style="white-space:nowrap">📍 내 위치에서 가까운 순으로 보여줘요</span><span style="white-space:nowrap"> · <button type="button" class="link" id="pcampus" style="padding:0 2px;white-space:nowrap">수원대학교 기준으로</button></span>':'<span style="white-space:nowrap">📍 수원대학교에서 가까운 순으로 보여줘요</span><span style="white-space:nowrap"> · <button type="button" class="link" id="pme" style="padding:0 2px;white-space:nowrap">내 위치로 검색</button></span>';
     const again=()=>{if(pi.value.trim().length>=2)pi.oninput()};
     const b1=pb.querySelector('#pcampus'),b2=pb.querySelector('#pme');
     if(b1)b1.onclick=()=>{POS=null;drawBase();again()};
@@ -635,7 +646,7 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
     q('#title').value=ep.title;q('#date').value=ep.date;q('#date').min=ep.date<today?ep.date:today;q('#time').value=ep.time;q('#etime').value=ep.end_time||'';
     q('#place').value=ep.place;q('#cap').value=ep.capacity-1;q('#cap').min=Math.max(1,ep.members.length);q('#note').value=ep.note==='매너있고 재밌게 하고 싶습니다!'?'':ep.note;
     PL=ep.place_addr?{addr:ep.place_addr,x:ep.place_x,y:ep.place_y,name:ep.place}:null;if(PL)q('#plsel').textContent='✔ '+PL.addr;
-    if(FREE[ep.sport]){q('#pace').value=ep.host_level||'';{const ps=q('#pacesel');if(ep.host_level&&![...ps.options].some(o=>o.value===ep.host_level))ps.add(new Option(ep.host_level,ep.host_level));ps.value=ep.host_level||''}q('#want').value=ep.want||''}
+    if(FREE[ep.sport]){q('#pace').value=ep.host_level||'';{const ps=q('#pacesel');if(ep.host_level&&![...ps.options].some(o=>o.value===ep.host_level))ps.add(new Option(ep.host_level,ep.host_level));ps.value=ep.host_level||''}q('#want').value=ep.want||'';if(ep.sport==='러닝'&&ep.want){const w=wantParse(ep.want);if(w){d.querySelectorAll('#wantc .wp').forEach(b=>b.classList.toggle('on',w.includes(+b.dataset.v)))}else{const o=q('#wantold');o.hidden=false;o.textContent='기존 내용: “'+ep.want+'” — 위에서 고르면 바뀌고, 건드리지 않으면 그대로 유지돼요'}}}
     else{q('#hlv').value=ep.host_level;const on=ep.levels&&ep.levels.length?ep.levels:['누구나'];
       d.querySelectorAll('#lvc .lvp').forEach(b=>b.classList.toggle('on',on.includes(b.dataset.v)));
       if(locked){q('#lvc').style.pointerEvents='none';q('#lvc').style.opacity='.5';q('#lvc').insertAdjacentHTML('afterend','<div class="meta">신청자가 있어서 모집 수준은 바꿀 수 없어요</div>')}}
@@ -649,7 +660,7 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
   pl.onmousedown=e=>{const r=e.target.closest('[data-i]');if(!r)return;e.preventDefault();PL=pl._items[+r.dataset.i];pi.value=PL.name.slice(0,40);ps.textContent='✔ '+PL.addr;pl.style.display='none'};
   pi.onblur=()=>setTimeout(()=>pl.style.display='none',150);
   d.querySelector('#ok').onclick=async()=>{try{
-    const r=await api(ep?'posts/'+ep.id:'posts',ep?'PUT':'POST',{place_addr:PL?PL.addr:'',place_x:PL?PL.x:'',place_y:PL?PL.y:'',sport:$('#sport').value,level:lvSel().join(',')||'누구나',host_level:FREE[$('#sport').value]?'':$('#hlv').value,pace:($('#sport').value==='러닝'?$('#pacesel').value:$('#pace').value),want:$('#want').value,title:$('#title').value,date:$('#date').value,time:$('#time').value,end_time:$('#etime').value,place:$('#place').value,capacity:(+$('#cap').value||0)+1,note:$('#note').value});
+    const r=await api(ep?'posts/'+ep.id:'posts',ep?'PUT':'POST',{place_addr:PL?PL.addr:'',place_x:PL?PL.x:'',place_y:PL?PL.y:'',sport:$('#sport').value,level:lvSel().join(',')||'누구나',host_level:FREE[$('#sport').value]?'':$('#hlv').value,pace:($('#sport').value==='러닝'?$('#pacesel').value:$('#pace').value),want:($('#sport').value==='러닝'?(ep&&!$('#wantold').hidden&&!wantTouched?ep.want:wantText([...d.querySelectorAll('#wantc .wp.on')].map(b=>+b.dataset.v).filter(Boolean))):$('#want').value),title:$('#title').value,date:$('#date').value,time:$('#time').value,end_time:$('#etime').value,place:$('#place').value,capacity:(+$('#cap').value||0)+1,note:$('#note').value});
     close_();if(ep){toast('수정했어요');if(location.hash==='#/post/'+ep.id)renderDetail(ep.id);else location.hash='#/post/'+ep.id}else{location.hash='#/post/'+r.id;setTimeout(askPush,900)}}catch(e){d.querySelector('#err').textContent=e.message}};
 }
 
