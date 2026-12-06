@@ -47,6 +47,12 @@ header{background:#fff;position:sticky;top:0;z-index:20;border-bottom:1px solid 
 .utabs{display:flex;border-bottom:1px solid var(--line);margin:4px 0 0}
 .utabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:13px 0;font-weight:800;font-size:16px;color:#9ca3af}
 .utabs button.on{color:var(--ink);border-bottom-color:var(--green)}.utabs small{font-weight:700;margin-left:5px;color:var(--sub)}
+/* 쪽지 안의 모집글 카드 (어떤 글 때문에 보낸 쪽지인지) */
+.pmsg{display:block;border:1.5px solid var(--green);background:#fff;border-radius:14px;padding:10px 12px;max-width:min(78%,360px);color:var(--ink)}
+.pmsg.me{align-self:flex-end}.pmsg.you{align-self:flex-start}
+.pmsg .pc{font-size:12px;font-weight:800;color:var(--limeTxt);margin-bottom:4px}.pmsg .pt{font-weight:800}.pmsg .pm{font-size:12px;color:var(--sub);margin-top:2px}
+.pmsg.gone{border-color:#d9dde3;color:var(--sub)}.pmsg small{display:block;text-align:right;color:var(--sub);font-size:11px;margin-top:4px}
+.pattach{display:flex;align-items:center;gap:8px;border:1.5px solid var(--green);border-radius:12px;padding:8px 10px;margin-bottom:8px;background:var(--limeSoft);font-size:13px}.pattach b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 알림 목록 */
 .nitem{display:flex;gap:12px;align-items:flex-start;padding:14px 12px;border-bottom:1px solid var(--line);border-radius:12px}
 .nitem:hover{background:var(--chip)}.nitem.unread{background:var(--limeSoft)}.nitem .ni{font-size:22px;line-height:1.2}
@@ -60,6 +66,7 @@ header{background:#fff;position:sticky;top:0;z-index:20;border-bottom:1px solid 
 .banner{position:relative;border-radius:20px;overflow:hidden;height:190px;margin:12px 0 22px;background:var(--navy);color:#fff}
 .slide{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 36px;opacity:0;transition:opacity .5s;pointer-events:none}
 .slide.on{opacity:1;pointer-events:auto}
+.banner{touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}.banner:active{cursor:grabbing}.dots i{cursor:pointer}
 .slide h2{margin:0 0 6px;font-size:28px;letter-spacing:-.5px}.slide p{margin:0;font-size:16px;opacity:.9}
 .slide .em{position:absolute;right:30px;top:50%;transform:translateY(-50%);font-size:110px;opacity:.95}
 .dots{position:absolute;bottom:12px;left:36px;display:flex;gap:6px}
@@ -198,6 +205,38 @@ footer{color:#9ca3af;font-size:12px;text-align:center;padding:40px 0 30px}
  .wrap{padding:0 16px}.tabs{gap:12px}.top{gap:10px}
 }
 @media(max-width:520px){.logo{font-size:20px}.top{gap:2px}.tabs{gap:10px}.tabs a{font-size:15px}.ib{padding:5px}.sp{flex:0 1 4px}}
+
+/* ---------- 모바일 전용 UI (폭 700px 이하): 하단 탭바 · 바텀시트 · 큰 터치 영역 ---------- */
+.mnav{display:none}
+@media(max-width:700px){
+ :root{--navh:60px}
+ html{-webkit-tap-highlight-color:transparent}
+ body{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom,0px) + 12px)}
+ footer{display:none}
+ header{padding-top:env(safe-area-inset-top,0px)}
+ .top{height:52px}.dmhead{top:calc(52px + env(safe-area-inset-top,0px))}
+ .tabs,#dmbtn,#who.avb{display:none}          /* 위쪽 메뉴는 하단 탭바로 옮김 */
+ .mnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fffffff2;backdrop-filter:blur(10px);border-top:1px solid var(--line);
+   padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));height:calc(var(--navh) + env(safe-area-inset-bottom,0px))}
+ body.nonav .mnav{display:none}body.nonav{padding-bottom:0}
+ .mnav a,.mnav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;border:0;color:#9ca3af;font-size:11px;font-weight:700;position:relative;padding:0}
+ .mnav .on{color:var(--ink)}.mnav svg{width:24px;height:24px}
+ .mnav .plus{color:var(--limeTxt)}.mnav .plus i{display:flex;align-items:center;justify-content:center;width:46px;height:46px;margin-top:-18px;border-radius:50%;background:var(--lime);box-shadow:0 4px 14px #22a55a55;font-style:normal;font-size:28px;line-height:1;color:var(--limeTxt)}
+ .mnav .nd{top:4px;right:calc(50% - 18px)}
+ .toast{bottom:calc(var(--navh) + 24px + env(safe-area-inset-bottom,0px))}
+ /* 터치하기 쉬운 크기 + iOS 자동 확대 방지(글자 16px) */
+ input,select,textarea{font-size:16px;padding:12px 13px}
+ .chip{padding:9px 15px}.row{padding:12px 0}.big{padding:15px}.pri,.ghost,.sm{min-height:42px}
+ .mrow{padding:16px 10px}.ib{padding:9px}
+ .banner{height:150px;border-radius:16px;margin:8px 0 16px}
+ .dgrid h1{font-size:22px}
+ /* 대화창 입력줄은 탭바가 없는 화면이라 맨 아래에 붙인다 */
+ .dmbar{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+ /* 대화상자 → 아래에서 올라오는 바텀시트 */
+ dialog{width:100%;max-width:none;margin:auto 0 0;border-radius:22px 22px 0 0;max-height:92vh;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));overflow-y:auto;animation:sheet .22s ease-out}
+ dialog::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:#d9dde3;margin:-8px auto 14px}
+ @keyframes sheet{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+}
 </style></head><body>
 <header><div class="wrap top">
   <a href="#/" class="logo">SU<b>:</b>PLAY</a>
@@ -210,6 +249,13 @@ footer{color:#9ca3af;font-size:12px;text-align:center;padding:40px 0 30px}
 </div></header>
 <main class="wrap" id="main"></main>
 <footer>SU:PLAY · 수원대학교 학생을 위한 운동 매칭 및 커뮤니티 플랫폼</footer>
+<nav class="mnav" id="mnav">
+  <a href="#/" data-m="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.600 5.600c3 2.200 3 10.600 0 12.800M18.400 5.600c-3 2.200-3 10.600 0 12.800"/></svg>모집</a>
+  <a href="#/comm" data-m="comm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.600 7.100L4 20l1-4.600A8 8 0 1 1 21 12z"/></svg>커뮤니티</a>
+  <button class="plus" id="mnew" aria-label="모집글 쓰기"><i>＋</i></button>
+  <a href="#/dm" data-m="dm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>쪽지<i class="nd" id="mdot" hidden></i></a>
+  <a href="#/me" data-m="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.600-7 8-7s8 3 8 7"/></svg>내 정보</a>
+</nav>
 <dialog id="dlg"></dialog>
 <script>
 const $=s=>document.querySelector(s);
@@ -226,7 +272,7 @@ const kstNow=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Seou
 const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const HEART='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.5 5c2 0 3.5 1.2 5.5 3.2C14 6.2 15.5 5 17.5 5 21 5 22.8 8.6 21.5 11.8 19.5 16.4 12 21 12 21z"/></svg>';
 let META={sports:[],levels:[]},ME=null,ALL=[],TIMER=null,NAV=0;   // NAV: 화면 이동(route) 횟수
-const F={sport:'',date:'',levels:new Set(),urgent:false,soon:false,after:'',hide:false,beginner:false,q:''};
+const F={sport:'',date:'',levels:new Set(),urgent:false,after:'',hide:false,beginner:false,q:''};
 try{ME=JSON.parse(localStorage.getItem('suplay_me')||'null')}catch(e){}
 
 const TOK_KEY='suplay_tok';let TOK='';try{TOK=localStorage.getItem(TOK_KEY)||''}catch(e){}
@@ -236,8 +282,15 @@ async function api(path,method='GET',body,keep){
   const j=await r.json().catch(()=>({}));
   if(method==='GET'&&!keep&&nav!==NAV)return new Promise(()=>{});   // 요청 중에 다른 화면으로 이동했다면, 늦게 도착한 응답이 새 화면을 덮어쓰지 않게 멈춘다 (저장 동작은 해당 없음)
   if(r.status===401&&ME&&!path.startsWith('auth/')){setMe(null);toast('로그인이 만료됐어요. 다시 로그인해 주세요');route()}
+  if(r.status===403&&String(j.detail||'').startsWith('BANNED|')){const [,until,msg]=j.detail.split('|');showBan(until,msg);throw new Error(msg)}
   if(!r.ok)throw new Error(j.detail||'오류가 발생했습니다');return j;
 }
+function showBan(until,msg){let o=document.getElementById('banov');if(!o){o=document.createElement('div');o.id='banov';o.style.cssText='position:fixed;inset:0;z-index:9999;background:var(--bg,#fff);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center';document.body.appendChild(o)}
+  o.innerHTML=`<div style="max-width:380px"><div style="font-size:56px">🟥</div><h2 style="margin:8px 0">레드카드 · 이용 제한</h2><p style="font-size:15px;line-height:1.6">${esc(msg)}</p><p class="meta">약속한 운동에 나오지 않는 노쇼가 2번째 기록되면 3일, 이후 7일 · 15일 · 30일로 제한이 길어져요.<br>제한이 끝나면 다시 이용할 수 있어요.</p><button class="big out" id="banout">로그아웃</button></div>`;
+  o.querySelector('#banout').onclick=()=>{setMe(null);o.remove();location.hash='#/'}}
+// 확정된 매치에서 늦을 것 같을 때: 모집자 1:1 쪽지방으로 이동 (안내 문구를 미리 채워 둔다)
+const canLate=p=>ME&&p.joined&&p.host_id!==ME.id&&p.confirmed&&!p.ended;
+function lateGo(p){try{sessionStorage.setItem('suplay_dm_post_'+p.host_id,JSON.stringify({id:p.id,title:p.title,ctx:'late'}));sessionStorage.setItem('suplay_dm_draft_'+p.host_id,'약 10분 늦을 것 같아요. 죄송합니다 🙏')}catch(x){}location.hash='#/dm/'+p.host_id}
 function setMe(u,tok){ME=u;if(tok!==undefined)TOK=tok||'';if(!u)TOK='';
   try{u?localStorage.setItem('suplay_me',JSON.stringify(u)):localStorage.removeItem('suplay_me');TOK?localStorage.setItem(TOK_KEY,TOK):localStorage.removeItem(TOK_KEY)}catch(e){}
   renderWho();if(u){pushSync();pollUnread()}else{const b=$('#dmdot');if(b)b.hidden=true}renderBell()}
@@ -250,7 +303,6 @@ function toast(m){const t=document.createElement('div');t.className='toast';t.te
 function needLogin(){if(!ME){authDlg();return true}return false}
 const remain=p=>p.capacity-p.count;
 const urgent=p=>!p.closed&&remain(p)<=2;
-const soon=p=>!p.closed&&!urgent(p)&&p.count/p.capacity>=.7;
 const fmtDate=p=>{const d=parse(p.date);return `${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) ${p.time}${p.end_time?'~'+p.end_time:''}`};
 
 /* ---------- 프로필 / 로그인 ---------- */
@@ -273,7 +325,7 @@ function authDlg(){
   const ab=d.querySelector('#ab');let email='',ticket='',reset=false;
   const err=m=>{const e=ab.querySelector('#err');if(e)e.textContent=m||''};
   const busy=async(btn,fn)=>{btn.disabled=true;try{await fn()}catch(e){err(e.message)}finally{btn.disabled=false}};
-  const done=r=>{setMe(r.user,r.token);close_();route();setTimeout(checkPendingVotes,600)};
+  const done=r=>{setMe(r.user,r.token);close_();route();};
   const pwFields=()=>`<label>비밀번호 <span class="meta">(8자 이상)</span></label><input id="pw" type="password" autocomplete="new-password">
     <label>비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password">`;
   const pwCheck=()=>{const p=ab.querySelector('#pw').value;
@@ -343,7 +395,7 @@ function authDlg(){
 }
 async function profileDlg(){
   try{setMe(await api('me'))}catch(e){}
-  const d=open_(`<h3>내 프로필 · ${esc(ME.nickname)}</h3><div class="meta">매너 점수 👍 ${ME.manner}</div>${profileFields(ME,false)}
+  const d=open_(`<h3>내 프로필 · ${esc(ME.nickname)}</h3>${profileFields(ME,false)}
   <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="lo">로그아웃</button><button class="pri" id="ok">저장</button></div>`);
   wireProfile(d,ME.details);
   d.querySelector('#lo').onclick=async()=>{await pushDetach();try{await api('auth/logout','POST')}catch(e){}setMe(null);close_();route()};
@@ -358,15 +410,15 @@ function filtered(favOnly){
   const q=F.q.trim().toLowerCase();
   return ALL.filter(p=>!p.past&&(!favOnly||p.faved)&&(!F.date||p.date===F.date)&&(!F.sport||p.sport===F.sport)
    &&lvOk(p)&&(!F.beginner||!p.levels.length||p.levels.some(l=>['초급자','입문자'].includes(l)))
-   &&(!F.hide||!p.closed)&&(!F.urgent||urgent(p))&&(!F.soon||soon(p))&&(!F.after||p.time>=F.after)
+   &&(!F.hide||!p.closed)&&(!F.urgent||urgent(p))&&(!F.after||p.time>=F.after)
    &&(!q||(p.title+p.place+p.host).toLowerCase().includes(q)));
 }
 function rowHtml(p){
-  const cls=p.closed?'gray':urgent(p)?'red':soon(p)?'blue':'';
-  const badge=p.closed?'<span class="bdg gray">마감</span>':urgent(p)?`<span class="bdg">${remain(p)}자리남음</span>`:soon(p)?'<span class="bdg blue">확정임박</span>':'';
+  const cls=p.closed?'gray':urgent(p)?'red':'';
+  const badge=p.closed?'<span class="bdg gray">마감</span>':urgent(p)?`<span class="bdg">${remain(p)}자리남음</span>`:'';
   return `<div class="row" data-open="${p.id}"><div class="thumb g-${esc(p.sport)}">${EMO[p.sport]||'🏅'}<em>${esc(FREE[p.sport]?(p.want?p.want.slice(0,8):'아무나'):lvLabel(p))}</em></div>
   <div class="info"><div class="t1 ${cls}">${esc(p.time)} ${badge}</div><div class="ttl">${esc(p.title)}</div>
-  <div class="m2"><b>${esc(p.sport)}</b> · ${p.count}/${p.capacity}명 · 📍 ${esc(p.place)}</div></div>
+  <div class="m2"><b>${esc(p.sport)}</b> · ${p.count-1}/${p.capacity-1}명 · 📍 ${esc(p.place)}</div></div>
   <button class="heart ${p.faved?'on':''}" data-fav="${p.id}" title="관심">${HEART}<span>${p.fav_count||''}</span></button></div>`;
 }
 function rowsHtml(favOnly){
@@ -390,7 +442,7 @@ function filterPanel(){
   const t=(k,label,on)=>`<button class="chip tg ${on?'on':''}" data-f="${k}">${on?'✓ ':''}${label}</button>`;
   const r=(k,label,on)=>`<button class="chip rd ${on?'on':''}" data-f="${k}">${label}</button>`;
   const lv=v=>`<button class="chip tg ${F.levels.has(v)?'on':''}" data-lv="${v}">${F.levels.has(v)?'✓ ':''}${v}</button>`;
-  return `<h4>상태 <span class="hint">여러 개 가능</span></h4><div class="grp">${t('urgent','마감임박',F.urgent)}${t('soon','확정임박',F.soon)}</div>
+  return `<h4>상태 <span class="hint">여러 개 가능</span></h4><div class="grp">${t('urgent','마감임박',F.urgent)}</div>
   <h4>시간 <span class="hint">하나만</span></h4><div class="grp">${r('t18','18시 이후',F.after==='18:00')}${r('t20','20시 이후',F.after==='20:00')}</div>
   <h4>종목 <span class="hint">하나만</span></h4><div class="grp"><button class="chip rd ${F.sport===''?'on':''}" data-sport="">전체</button>${META.sports.map(s=>`<button class="chip rd ${F.sport===s?'on':''}" data-sport="${s}">${EMO[s]} ${s}</button>`).join('')}</div>
   <h4>실력 <span class="hint">여러 개 가능</span></h4><div class="grp">${lv('아무나')}${META.levels.slice().reverse().map(l=>lv(l)).join('')}</div>
@@ -414,7 +466,7 @@ async function renderList(favOnly=false,fetch_=true){
   const m=$('#main');
   m.onclick=e=>{
     const f=e.target.closest('[data-f]');if(f){const k=f.dataset.f;
-      if(k==='urgent'||k==='soon'||k==='hide'||k==='beginner')F[k]=!F[k];
+      if(k==='urgent'||k==='hide'||k==='beginner')F[k]=!F[k];
       else if(k==='t18')F.after=F.after==='18:00'?'':'18:00';else if(k==='t20')F.after=F.after==='20:00'?'':'20:00';
       return renderList(favOnly,false)}
     const s=e.target.closest('[data-sport]');if(s){F.sport=F.sport===s.dataset.sport?'':s.dataset.sport;return renderList(favOnly,false)}
@@ -430,8 +482,19 @@ async function renderList(favOnly=false,fetch_=true){
 }
 function startBanner(){
   clearInterval(TIMER);const bn=$('#bn');if(!bn)return;let i=0;
-  TIMER=setInterval(()=>{if(!document.body.contains(bn)){clearInterval(TIMER);return}
-    const s=bn.querySelectorAll('.slide'),d=bn.querySelectorAll('.dots i');s[i].classList.remove('on');d[i].classList.remove('on');i=(i+1)%s.length;s[i].classList.add('on');d[i].classList.add('on')},4000);
+  const s=bn.querySelectorAll('.slide'),d=bn.querySelectorAll('.dots i');
+  const go=n=>{s[i].classList.remove('on');d[i].classList.remove('on');i=(n+s.length)%s.length;s[i].classList.add('on');d[i].classList.add('on')};
+  const auto=()=>{clearInterval(TIMER);TIMER=setInterval(()=>{if(!document.body.contains(bn)){clearInterval(TIMER);return}go(i+1)},4000)};
+  auto();
+  // 드래그/스와이프로 넘기기 (마우스·터치 공통). 세로 스크롤은 그대로 두고(touch-action:pan-y) 가로로 40px 이상 끌면 넘어간다.
+  let x0=null,y0=0,moved=false;
+  bn.addEventListener('pointerdown',e=>{x0=e.clientX;y0=e.clientY;moved=false;clearInterval(TIMER)});
+  bn.addEventListener('pointermove',e=>{if(x0!==null&&Math.abs(e.clientX-x0)>8)moved=true});
+  const end=e=>{if(x0===null)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;
+    if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy))go(i+(dx<0?1:-1));auto()};
+  bn.addEventListener('pointerup',end);bn.addEventListener('pointercancel',()=>{x0=null;auto()});
+  bn.addEventListener('click',e=>{if(moved){e.preventDefault();e.stopPropagation();moved=false}},true);   // 끌다 놓은 건 클릭으로 치지 않는다
+  d.forEach((el,k)=>el.onclick=()=>{go(k);auto()});
 }
 async function toggleFav(id,favOnly){
   if(needLogin())return;
@@ -451,10 +514,10 @@ async function renderDetail(id){
   const avg=LV_ASC[Math.round(people.reduce((a,m)=>a+Math.max(0,LV_ASC.indexOf(m.level)),0)/people.length)];
   const involved=ME&&(mine||p.joined);
   const red=!p.closed&&!p.past&&remain(p)<=3;
-  const prog=p.past?`<div class="prog off">이미 종료된 모집이에요</div>`:p.closed?`<div class="prog off">모집이 마감되었어요 (${p.count}/${p.capacity}명)</div>`
-   :`<div class="prog ${red?'':'ok'}">${red?'🔥':'🙌'} 마감까지 <b>${remain(p)}자리</b> 남았어요!<div class="bg"><i style="width:${Math.min(100,p.count/p.capacity*100)}%"></i></div></div>`;
+  const prog=p.past?`<div class="prog off">이미 종료된 모집이에요</div>`:p.closed?`<div class="prog off">모집이 마감되었어요 (${p.count-1}/${p.capacity-1}명)</div>`
+   :`<div class="prog ${red?'':'ok'}">${red?'🔥':'🙌'} 마감까지 <b>${remain(p)}자리</b> 남았어요!<div class="bg"><i style="width:${Math.min(100,(p.count-1)/(p.capacity-1)*100)}%"></i></div></div>`;
   let cta;
-  if(mine)cta=`<button class="big out" id="del">내 모집글 삭제</button>`;
+  if(mine)cta=(p.past?'':`<button class="big" id="edit" style="margin-bottom:8px">✏️ 모집글 수정</button>`)+`<button class="big out" id="del">내 모집글 삭제</button>`;
   else if(p.joined)cta=p.past?`<button class="big out" disabled>시작된 모집은 취소할 수 없어요</button>`:`<button class="big out" id="leave">신청 취소</button>`;
   else cta=`<button class="big" id="join" ${p.closed||p.past?'disabled':''}>${p.past?'종료됨':p.closed?'마감되었어요':'신청하기'}</button>`;
   const sim=ALL.filter(x=>x.id!==p.id&&!x.past&&x.sport===p.sport).slice(0,3);
@@ -462,9 +525,9 @@ async function renderDetail(id){
   <div class="dhero g-${esc(p.sport)}">${EMO[p.sport]||'🏅'}<span>${esc(p.sport)}</span></div>
   <div class="dgrid"><div>
    <h1>${esc(p.title)}</h1>
-   <h2>모집 정보</h2><div class="chips"><span class="chip">${esc(p.sport)}</span><span class="chip">${esc(FREE[p.sport]?(p.want?'모집: '+p.want:'누구나 환영'):(lvLabel(p)==='아무나'?'모든 레벨':lvLabel(p)+'만 모집'))}</span><span class="chip">${p.capacity}명 모집</span><span class="chip">현재 ${p.count}명</span></div>
+   <h2>모집 정보</h2><div class="chips"><span class="chip">${esc(p.sport)}</span><span class="chip">${esc(FREE[p.sport]?(p.want?'모집: '+p.want:'누구나 환영'):(lvLabel(p)==='아무나'?'모든 레벨':lvLabel(p)+'만 모집'))}</span><span class="chip">${p.capacity-1}명 모집</span><span class="chip">신청 ${p.count-1}명</span></div>
    <h2 style="font-size:14px;color:var(--sub);font-weight:400;margin-bottom:8px">모집자</h2>
-   <div class="host"><a href="#/user/${p.host_id}" class="av">${esc(p.host.slice(0,1))}</a><a href="#/user/${p.host_id}">${esc(p.host)}</a><span class="meta" style="font-weight:400">매너 ${p.host_manner??50}</span>${FREE[p.sport]&&p.host_level?`<span class="chip" style="padding:2px 9px;font-size:12px">${esc(metricTxt(p.sport,p.host_level))}</span>`:''}<span style="flex:1"></span>${mine?'':'<button class="sm" id="dmhost">💬 모집자에게 쪽지</button>'}</div>
+   <div class="host"><a href="#/user/${p.host_id}" class="av">${esc(p.host.slice(0,1))}</a><a href="#/user/${p.host_id}">${esc(p.host)}</a>${FREE[p.sport]&&p.host_level?`<span class="chip" style="padding:2px 9px;font-size:12px">${esc(metricTxt(p.sport,p.host_level))}</span>`:''}<span style="flex:1"></span>${mine?'':'<button class="sm" id="dmhost">💬 모집자에게 쪽지</button>'}</div>
    ${p.note?`<h2>상세 설명</h2><div style="white-space:pre-wrap">${esc(p.note)}</div>`:''}
    ${FREE[p.sport]?'':`<h2>참여자 레벨</h2><div class="avg">🏅 평균 레벨 <b>${esc(avg)}</b></div>
    <div class="dist">${LV_ASC.map((l,i)=>{const pc=Math.round(cnt[i]/people.length*100);return `<div class="col"><div class="tr"><div class="fl" style="height:${pc}%"></div></div><b>${pc}%</b>${l}</div>`}).join('')}</div>`}
@@ -472,14 +535,14 @@ async function renderDetail(id){
    <h2>위치</h2><div style="font-weight:700">📍 ${esc(p.place)}</div>${p.place_addr?`<div class="meta">${esc(p.place_addr)}</div>`:''}
    <div style="margin-top:6px"><button class="link" id="cp">장소 복사</button><a class="link" target="_blank" rel="noopener" href="https://map.naver.com/p/search/${encodeURIComponent(p.place_addr?p.place+' '+p.place_addr:p.place)}">네이버 지도에서 보기 ↗</a></div>
    <h2>이용 안내</h2>
-   <details class="acc"><summary>모집 진행 방식</summary><p>모집자가 작성한 일시와 장소에서 만나 운동합니다. 신청 인원이 필요 인원(모집자 포함)에 도달하면 모집이 자동으로 마감됩니다.</p></details>
-   <details class="acc"><summary>취소 및 노쇼 정책</summary><p>참가가 어려워지면 가능한 한 빨리 [신청 취소]를 눌러 다른 학생에게 자리를 넘겨주세요. 시작이 임박한 취소는 매너 점수에 영향을 줄 수 있고, 시작된 뒤에는 취소할 수 없어요. 연락 없이 나오지 않으면 🚨 노쇼로 신고될 수 있고, 노쇼가 기록되면 매너 점수가 크게 하락해요.</p></details>
-   <details class="acc"><summary>안전 · 매너 유의사항</summary><p>충분한 준비운동을 하고, 부상 위험이 있으면 무리하지 마세요. 인원이 다 차서 확정된 운동이 끝나면 함께한 참여자에게 👍/👎 매너 투표를 남겨주세요.</p></details>
+   <details class="acc"><summary>모집 진행 방식</summary><p>모집자가 작성한 일시와 장소에서 만나 운동합니다. 신청 인원이 모집 인원에 도달하면 모집이 자동으로 마감됩니다.</p></details>
+   <details class="acc"><summary>취소 및 노쇼 정책</summary><p>참가가 어려워지면 가능한 한 빨리 [신청 취소]를 눌러 다른 학생에게 자리를 넘겨주세요. 시작된 뒤에는 취소할 수 없어요. 늦을 것 같으면 모집자에게 ⏰ 지각을 알려 주세요. 연락 없이 나오지 않으면 🚨 노쇼로 신고될 수 있고, 노쇼는 🟨 옐로카드(1회, 경고) · 🟥 레드카드(2회부터 3일 · 7일 · 15일 · 30일… 이용 제한)로 관리돼요.</p></details>
+   <details class="acc"><summary>안전 · 매너 유의사항</summary><p>충분한 준비운동을 하고, 부상 위험이 있으면 무리하지 마세요.</p></details>
    ${sim.length?`<h2>비슷한 모집</h2>${sim.map(rowHtml).join('<hr class="sep">')}`:''}
   </div>
   <aside class="side"><div class="l">📅 ${esc(fmtDate(p))}</div><div class="l">📍 ${esc(p.place)}</div>
    ${prog}<div class="acts"><button class="ib" id="share" title="링크 복사"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.600l6.800-4M8.600 13.400l6.800 4"/></svg></button>
-   <button class="heart ${p.faved?'on':''}" data-fav="${p.id}" style="flex-direction:row;gap:4px">${HEART}<span>${p.fav_count||''}</span></button></div>${cta}${mine||p.past?'':'<button class="big out" id="dmhost2" style="margin-top:8px;font-size:15px;padding:13px">💬 궁금한 점 쪽지로 물어보기</button>'}<div class="err" id="err"></div></aside></div>`;
+   <button class="heart ${p.faved?'on':''}" data-fav="${p.id}" style="flex-direction:row;gap:4px">${HEART}<span>${p.fav_count||''}</span></button></div>${canLate(p)?`<div class="prog ok" style="margin:0 0 10px"><b>✅ 매치가 확정되었어요</b><div style="margin:4px 0 10px;font-size:14px">늦을 것 같으면 지각을 알려주세요.</div><button class="pri" id="late">⏰ 지각 알리기 (모집자에게 쪽지)</button></div>`:''}${cta}${mine||p.past?'':'<button class="big out" id="dmhost2" style="margin-top:8px;font-size:15px;padding:13px">💬 궁금한 점 쪽지로 물어보기</button>'}<div class="err" id="err"></div></aside></div>`;
   const m=$('#main');
   m.onclick=async e=>{
     const t=e.target.closest('button,[data-open]');if(!t)return;
@@ -488,13 +551,15 @@ async function renderDetail(id){
       if(t.dataset.fav){e.stopPropagation();return toggleFav(+t.dataset.fav)}
       if(t.id==='join'){if(needLogin())return;if(FREE[p.sport]){paceDlg(p.sport,async pc=>{await api(`posts/${id}/join`,'POST',{level:pc});toast('신청했어요!');renderDetail(id);setTimeout(askPush,700)});return}levelDlg(p.sport,'참가 신청','신청하기',async lv=>{await api(`posts/${id}/join`,'POST',{level:lv});toast('신청했어요!');renderDetail(id);setTimeout(askPush,700)},p.levels);return}
       else if(t.id==='leave'){const late=(new Date(p.date+'T'+p.time+':00+09:00')-Date.now())<=3*3600e3;
-        if(late&&t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='시작이 임박한 취소는 매너 점수에 영향을 줄 수 있어요 (한 번 더 누르면 취소)';return}
+        if(late&&t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='시작이 임박한 취소는 모집자에게 큰 불편이 돼요. 정말 취소할까요? (한 번 더 누르면 취소)';return}
         await api(`posts/${id}/join`,'DELETE');renderDetail(id)}
       else if(t.id==='del'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제할까요? (한 번 더)';return}await api(`posts/${id}`,'DELETE');location.hash='#/'}
       else if(t.dataset.rep){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 신고할까요? (한 번 더)';return}
         const r=await api(`posts/${id}/noshow/${t.dataset.rep}`,'POST');toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 확인되면 반영돼요');renderDetail(id)}
       else if(t.dataset.unrep){await api(`posts/${id}/noshow/${t.dataset.unrep}`,'DELETE');renderDetail(id)}
-      else if(t.id==='dmhost'||t.id==='dmhost2'){if(needLogin())return;try{sessionStorage.setItem('suplay_dm_draft_'+p.host_id,`‘${p.title}’ 모집글 보고 쪽지 드려요. `)}catch(x){}location.hash='#/dm/'+p.host_id}
+      else if(t.id==='dmhost'||t.id==='dmhost2'){if(needLogin())return;try{sessionStorage.setItem('suplay_dm_post_'+p.host_id,JSON.stringify({id:p.id,title:p.title,ctx:'inquiry'}))}catch(x){}location.hash='#/dm/'+p.host_id}
+      else if(t.id==='late'){lateGo(p)}
+      else if(t.id==='edit'){postDlg(p)}
       else if(t.id==='cp'){copy(p.place)}
       else if(t.id==='share'){copy(location.href)}
     }catch(err){$('#err').textContent=err.message}
@@ -514,7 +579,7 @@ function levelDlg(sport,title,okText,cb,allow){allow=allow&&allow.length?allow:n
   <div id="lvs">${META.levels.slice().reverse().map(l=>`<button type="button" class="card lvopt" data-v="${l}" ${allow&&!allow.includes(l)?'disabled':''} style="display:block;width:100%;text-align:left;background:#fff;cursor:pointer;${allow&&!allow.includes(l)?'opacity:.4;cursor:not-allowed':''}"><b>${l}</b><div class="meta">${allow&&!allow.includes(l)?'이 모집에서는 받지 않는 수준이에요':(LV_HINT[l]||'')}</div></button>`).join('')}</div>
   <div class="err" id="err"></div><div class="frow" style="margin-top:10px"><button class="ghost" id="c">취소</button><button class="pri" id="ok">${esc(okText)}</button></div>`);
   let pick='';
-  d.querySelector('#lvs').onclick=e=>{const b=e.target.closest('.lvopt');if(!b||b.disabled)return;pick=b.dataset.v;d.querySelectorAll('.lvopt').forEach(x=>x.style.cssText=x.style.cssText.replace(/border-color:[^;]*;?/,'')+(x===b?';border-color:#22a55a;box-shadow:0 0 0 2px #22a55a inset':''))};
+  d.querySelector('#lvs').onclick=e=>{const b=e.target.closest('.lvopt');if(!b||b.disabled)return;pick=b.dataset.v;d.querySelectorAll('.lvopt').forEach(x=>{x.style.borderColor=x===b?'#22a55a':'';x.style.boxShadow=x===b?'0 0 0 2px #22a55a inset':''})};
   d.querySelector('#c').onclick=close_;
   d.querySelector('#ok').onclick=async()=>{if(!pick){d.querySelector('#err').textContent='수준을 선택해주세요';return}
     try{await cb(pick);close_()}catch(e){d.querySelector('#err').textContent=e.message}};
@@ -524,9 +589,9 @@ function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.r
 /* ---------- 모집글 작성 ---------- */
 let POS=null;   // '내 위치로 검색'을 켰을 때만 값이 있다 (이 화면을 보는 동안만 쓰고 저장하지 않는다)
 const fmtDist=m=>m==null?'':m<1000?`${m}m`:`${(m/1000).toFixed(1)}km`;
-function postDlg(){
+function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시작 전)
   const today=ymd(kstNow());
-  const d=open_(`<h3>모집글 작성</h3>
+  const d=open_(`<h3>${ep?'모집글 수정':'모집글 작성'}</h3>
   <div class="frow"><div><label>종목</label><select id="sport">${META.sports.map(s=>`<option ${s===F.sport?'selected':''}>${s}</option>`).join('')}</select></div>
   <div></div></div>
   <div id="lvblock"><label>모집할 수준 <span class="meta">(여러 개 선택할 수 있어요)</span></label>
@@ -536,9 +601,9 @@ function postDlg(){
    <label id="lbl-want">모집하는 사람의 실력 · 페이스 <span class="meta">(직접 적어 주세요)</span></label><input id="want" maxlength="60" placeholder="예) 6~7분/km로 같이 뛰실 분, 초보도 환영"></div>
   <label>제목 <span class="meta">(안 쓰면 자동으로 정해져요)</span></label><input id="title" maxlength="40" placeholder="예) 풋살 2명 구해요">
   <div class="frow"><div><label>날짜</label><input type="date" id="date" min="${today}" value="${today}"></div><div><label>시작</label><input type="time" id="time" value="19:00"></div><div><label>종료</label><input type="time" id="etime" value="21:00"></div></div>
-  <div class="frow"><div style="position:relative"><label>장소</label><input id="place" maxlength="40" autocomplete="off" placeholder="예) 수원대 대운동장"><div id="pl" style="display:none;position:absolute;left:0;right:auto;min-width:min(360px,84vw);top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:260px;overflow:auto"></div><div class="meta" id="plsel" style="margin-top:4px"></div><div class="meta" id="plbase" style="margin-top:2px"></div></div><div><label>필요 인원 (나 포함)</label><input type="number" id="cap" min="2" max="50" value="10"></div></div>
+  <div class="frow"><div style="position:relative"><label>장소</label><input id="place" maxlength="40" autocomplete="off" placeholder="예) 수원대 대운동장"><div id="pl" style="display:none;position:absolute;left:0;right:auto;min-width:min(360px,84vw);top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:260px;overflow:auto"></div><div class="meta" id="plsel" style="margin-top:4px"></div><div class="meta" id="plbase" style="margin-top:2px"></div></div><div><label>모집 인원 (나 제외)</label><input type="number" id="cap" min="1" max="49" value="9"></div></div>
   <label>하고 싶은 말 <span class="meta">(안 쓰면 기본 문구가 들어가요)</span></label><textarea id="note" rows="3" maxlength="200" placeholder="매너있고 재밌게 하고 싶습니다!"></textarea>
-  <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="c">취소</button><button class="pri" id="ok">올리기</button></div>`);
+  <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="c">취소</button><button class="pri" id="ok">${ep?'저장':'올리기'}</button></div>`);
   d.querySelector('#c').onclick=close_;
   {const st_=d.querySelector('#time'),et_=d.querySelector('#etime');let touched=false;et_.oninput=()=>{touched=true};
    st_.oninput=()=>{if(touched||!st_.value)return;const [h,m]=st_.value.split(':').map(Number);et_.value=`${pad((h+2)%24)}:${pad(m)}`}}
@@ -546,7 +611,7 @@ function postDlg(){
     if(f){d.querySelector('#lbl-mine').innerHTML=`${f.mine} <span class="meta">(선택)</span>`;d.querySelector('#pace').placeholder=f.ph;d.querySelector('#lbl-want').innerHTML=`${f.want} <span class="meta">(직접 적어 주세요)</span>`;d.querySelector('#want').placeholder=f.wantPh}};
   syncSport();d.querySelector('#sport').addEventListener('input',syncSport);
   {const sp_=d.querySelector('#sport'),cp_=d.querySelector('#cap'),tt_=d.querySelector('#title');   // 제목을 비우면 올라갈 문구를 미리 보여준다
-   const ph=()=>{tt_.placeholder=`${sp_.value} ${Math.max(1,(+cp_.value||2)-1)}명 구해요 (비우면 자동)`};ph();sp_.addEventListener('input',ph);cp_.addEventListener('input',ph)}
+   const ph=()=>{tt_.placeholder=`${sp_.value} ${Math.max(1,+cp_.value||1)}명 구해요 (비우면 자동)`};ph();sp_.addEventListener('input',ph);cp_.addEventListener('input',ph)}
   const lvSel=()=>[...d.querySelectorAll('.lvp.on')].map(b=>b.dataset.v);
   const lvClick=e=>{const b=e.target.closest('.chip');if(!b||!b.classList.contains('lvp'))return;
     const all=[...d.querySelectorAll('#lvc .lvp')],any=d.querySelector('#lvc .any');
@@ -561,6 +626,17 @@ function postDlg(){
     if(b2)b2.onclick=()=>{if(!navigator.geolocation){toast('이 브라우저는 위치 기능을 지원하지 않아요');return}
       b2.disabled=true;navigator.geolocation.getCurrentPosition(p=>{POS={x:p.coords.longitude,y:p.coords.latitude};drawBase();again()},()=>{toast('위치 권한이 필요해요. 허용하지 않으면 수원대학교 기준으로 찾아요');drawBase()},{timeout:8000,maximumAge:300000})}};
   drawBase();
+  if(ep){   // 수정 모드: 기존 값 채우기 (종목은 못 바꾸고, 신청자가 있으면 수준 조건도 못 바꾼다)
+    const q=s=>d.querySelector(s),locked=ep.members.length>0;
+    q('#sport').value=ep.sport;q('#sport').disabled=true;syncSport();
+    q('#title').value=ep.title;q('#date').value=ep.date;q('#date').min=ep.date<today?ep.date:today;q('#time').value=ep.time;q('#etime').value=ep.end_time||'';
+    q('#place').value=ep.place;q('#cap').value=ep.capacity-1;q('#cap').min=Math.max(1,ep.members.length);q('#note').value=ep.note==='매너있고 재밌게 하고 싶습니다!'?'':ep.note;
+    PL=ep.place_addr?{addr:ep.place_addr,x:ep.place_x,y:ep.place_y,name:ep.place}:null;if(PL)q('#plsel').textContent='✔ '+PL.addr;
+    if(FREE[ep.sport]){q('#pace').value=ep.host_level||'';q('#want').value=ep.want||''}
+    else{q('#hlv').value=ep.host_level;const on=ep.levels&&ep.levels.length?ep.levels:['누구나'];
+      d.querySelectorAll('#lvc .lvp').forEach(b=>b.classList.toggle('on',on.includes(b.dataset.v)));
+      if(locked){q('#lvc').style.pointerEvents='none';q('#lvc').style.opacity='.5';q('#lvc').insertAdjacentHTML('afterend','<div class="meta">신청자가 있어서 모집 수준은 바꿀 수 없어요</div>')}}
+  }
   pi.oninput=()=>{PL=null;ps.textContent='';clearTimeout(tm);const q=pi.value.trim();if(q.length<2){pl.style.display='none';return}
     tm=setTimeout(async()=>{try{const r=await api('places?q='+encodeURIComponent(q)+(POS?`&x=${POS.x.toFixed(5)}&y=${POS.y.toFixed(5)}`:''));
       if(pi.value.trim()!==q)return;
@@ -570,8 +646,8 @@ function postDlg(){
   pl.onmousedown=e=>{const r=e.target.closest('[data-i]');if(!r)return;e.preventDefault();PL=pl._items[+r.dataset.i];pi.value=PL.name.slice(0,40);ps.textContent='✔ '+PL.addr;pl.style.display='none'};
   pi.onblur=()=>setTimeout(()=>pl.style.display='none',150);
   d.querySelector('#ok').onclick=async()=>{try{
-    const r=await api('posts','POST',{place_addr:PL?PL.addr:'',place_x:PL?PL.x:'',place_y:PL?PL.y:'',sport:$('#sport').value,level:lvSel().join(',')||'누구나',host_level:FREE[$('#sport').value]?'':$('#hlv').value,pace:$('#pace').value,want:$('#want').value,title:$('#title').value,date:$('#date').value,time:$('#time').value,end_time:$('#etime').value,place:$('#place').value,capacity:+$('#cap').value,note:$('#note').value});
-    close_();location.hash='#/post/'+r.id;setTimeout(askPush,900)}catch(e){d.querySelector('#err').textContent=e.message}};
+    const r=await api(ep?'posts/'+ep.id:'posts',ep?'PUT':'POST',{place_addr:PL?PL.addr:'',place_x:PL?PL.x:'',place_y:PL?PL.y:'',sport:$('#sport').value,level:lvSel().join(',')||'누구나',host_level:FREE[$('#sport').value]?'':$('#hlv').value,pace:$('#pace').value,want:$('#want').value,title:$('#title').value,date:$('#date').value,time:$('#time').value,end_time:$('#etime').value,place:$('#place').value,capacity:(+$('#cap').value||0)+1,note:$('#note').value});
+    close_();if(ep){toast('수정했어요');if(location.hash==='#/post/'+ep.id)renderDetail(ep.id);else location.hash='#/post/'+ep.id}else{location.hash='#/post/'+r.id;setTimeout(askPush,900)}}catch(e){d.querySelector('#err').textContent=e.message}};
 }
 
 /* ---------- 커뮤니티 ---------- */
@@ -630,7 +706,7 @@ const b64u=s=>{const r=atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').r
 const sameKey=(a,b)=>{a=new Uint8Array(a);return a.length===b.length&&a.every((v,i)=>v===b[i])};
 const NKINDS=[['approved','참가 신청 승인','내 참가 신청이 승인(확정)됐을 때'],['confirmed','매칭 확정','모집 인원이 모두 차서 매칭이 확정됐을 때'],
   ['reminder','시작 30분 전','참여 중인 운동이 시작되기 30분 전'],['cancelled','매칭 취소','참여 중인 모집이 취소됐을 때'],
-  ['vote','매너 투표 요청','운동이 끝난 뒤 "오늘 매치 어떠셨나요?" 투표를 요청할 때'],['message','쪽지','새 쪽지가 도착했을 때'],['manner','매너 점수 변동','노쇼 기록 등 매너 점수가 깎였을 때'],['community','커뮤니티 댓글','내 글에 댓글이 달렸을 때']];
+['message','쪽지','새 쪽지가 도착했을 때'],['manner','노쇼 카드','노쇼 카드(옐로·레드)가 기록됐을 때'],['community','커뮤니티 댓글','내 글에 댓글이 달렸을 때']];
 function renderBell(){const n=$('#nd');if(n)n.hidden=!(ME&&NOTI_UNREAD>0)}   // 빨간 점 = 안 읽은 알림이 있음
 async function curSub(){if(!PUSH_OK)return null;const reg=await navigator.serviceWorker.ready;return reg.pushManager.getSubscription()}
 async function pushSync(){ // 이 기기의 구독을 현재 로그인한 계정에 연결 (계정을 바꿔 로그인한 경우·구독 갱신 포함)
@@ -721,26 +797,26 @@ setInterval(()=>{if(ME&&!document.hidden)pollUnread()},20000);
 function memberRow(p,m){
   const n=(p.noshow||{})[m.id]||{},self=ME&&ME.id===m.id;
   return `<div class="mem"><a href="#/user/${m.id}" class="av">${esc(m.nickname.slice(0,1))}</a><a class="n" href="#/user/${m.id}">${m.host?'👑 ':''}${esc(m.nickname)}</a>
-   <span class="meta">매너 ${m.manner??50}</span>${FREE[p.sport]?`<span class="chip" style="padding:2px 9px;font-size:12px">${esc(metricTxt(p.sport,m.level))}</span>`:''}${n.applied?'<span class="bdg">노쇼 기록됨</span>':n.reports?`<span class="bdg gray">신고 ${n.reports}건</span>`:''}<span style="flex:1"></span>
+   ${FREE[p.sport]?`<span class="chip" style="padding:2px 9px;font-size:12px">${esc(metricTxt(p.sport,m.level))}</span>`:''}${n.applied?'<span class="bdg">노쇼 기록됨</span>':n.reports?`<span class="bdg gray">신고 ${n.reports}건</span>`:''}<span style="flex:1"></span>
    ${ME&&!self?`<a class="sm" href="#/dm/${m.id}">💬 쪽지</a>`:''}
    ${p.can_report&&!self?(n.mine?`<button class="sm" data-unrep="${m.id}">신고 취소</button>`:n.applied?'':`<button class="sm" data-rep="${m.id}">🚨 노쇼 신고</button>`):''}</div>`;
 }
-function voteBox(p){
+function voteBox(p){return '';
   if(p.can_vote&&p.vote_left>0)return `<div class="prog ok" style="margin:0 0 10px"><b>🙌 오늘 매치 어떠셨나요?</b><div style="margin:4px 0 10px;font-size:14px">함께한 ${p.vote_left}명에게 매너 점수 투표를 남겨 주세요.</div><a class="pri" href="#/vote/${p.id}" style="display:inline-block">매너 점수 투표하러 가기</a></div>`;
   if(p.can_vote)return `<p class="meta" style="margin:0 0 8px">✅ 매너 투표를 모두 마쳤어요. <a class="link" href="#/vote/${p.id}">수정하기</a></p>`;
   if(p.started&&!p.confirmed)return `<p class="meta" style="margin:0 0 8px">인원이 다 차지 않은 모집이라 매너 투표는 열리지 않아요. 노쇼는 신고할 수 있어요.</p>`;
   return '';
 }
-const reportHelp=p=>p.can_report?`<p class="meta" style="margin-top:10px">나오지 않은 참여자는 🚨 노쇼 신고를 할 수 있어요. 신고가 확인되면 매너 점수가 크게 하락해요. 허위 신고는 하지 말아 주세요.</p>`:'';
+const reportHelp=p=>p.can_report?`<p class="meta" style="margin-top:10px">나오지 않은 참여자는 🚨 노쇼 신고를 할 수 있어요. 신고가 확인되면 노쇼 카드(1회 🟨 옐로=경고, 2회부터 🟥 레드=이용 제한)가 기록돼요. 허위 신고는 하지 말아 주세요.</p>`:'';
 
 /* 프로필 카드 / 활동 카드 */
 const sportsLine=u=>(u.sports||[]).map(x=>`${EMO[x]||''} ${esc(x)}`).join(' · ')||'주로 하는 운동을 설정해 보세요';
-function profileCard(u,self){const mi=mannerInfo(u.manner),st=u.stats;
+function profileCard(u,self){const st=u.stats,cd=st.card||{},cardTxt=cd.card==='red'?'🟥 레드':cd.card==='yellow'?'🟨 옐로':'없음';
   return `<div class="pcard">${self?'<button class="pgear" data-act="edit" title="프로필 편집">⚙</button>':''}<div class="pav">${esc(u.nickname.slice(0,1))}</div>
   <div class="pname">${esc(u.nickname)}</div><div class="psub">${sportsLine(u)}</div>
-  <div class="ppills"><div class="pp"><small>매너 점수</small><b>${mi.e} ${u.manner}</b></div><div class="pp"><small>참여한 운동</small><b>${st.played}회</b></div><div class="pp"><small>받은 👍</small><b>${st.praise_received}</b></div></div></div>`}
+  <div class="ppills"><div class="pp"><small>참여한 운동</small><b>${st.played}회</b></div><div class="pp"><small>모집한 운동</small><b>${st.hosted}회</b></div><div class="pp"><small>노쇼 카드</small><b>${cardTxt}</b></div></div></div>`}
 function statsCard(u,self){const st=u.stats,c=(l,v)=>`<div><small>${l}</small><b>${v}</b></div>`;
-  return `<div class="scard"><h4>${self?'내 활동':'활동 기록'}</h4><div class="sgrid">${c('참여한 운동',st.played)}${self?`<a href="#/mine/host" style="color:inherit"><small>모집한 운동 ›</small><b>${st.hosted}</b></a>`:c('모집한 운동',st.hosted)}${c('예정된 운동',st.upcoming)}${c('받은 👍',st.praise_received)}${self?c('보낸 👍',st.praise_sent):c('늦은 취소',st.late_cancel)}${c('노쇼',st.noshow)}</div>${self?'<a class="detailbtn" href="#/manner">매너 점수 자세히 보기</a>':''}</div>`}
+  return `<div class="scard"><h4>${self?'내 활동':'활동 기록'}</h4><div class="sgrid">${c('참여한 운동',st.played)}${self?`<a href="#/mine/host" style="color:inherit"><small>모집한 운동 ›</small><b>${st.hosted}</b></a>`:c('모집한 운동',st.hosted)}${c('예정된 운동',st.upcoming)}${c('노쇼 카드',st.card&&st.card.card==='red'?'🟥 레드':st.card&&st.card.card==='yellow'?'🟨 옐로':'없음')}</div>${self?'<a class="detailbtn" href="#/manner">노쇼 카드 내역 보기</a>':''}</div>`}
 const mrow=(href,ico,label,extra='')=>`<a class="mrow" href="${href}"><span class="mi">${ico}</span><span class="ml">${label}</span>${extra}<span class="mc">›</span></a>`;
 const mbtn=(act,ico,label)=>`<button class="mrow" data-act="${act}"><span class="mi">${ico}</span><span class="ml">${label}</span><span class="mc">›</span></button>`;
 const loading=()=>{$('#main').innerHTML='<div class="empty">불러오는 중…</div>'};
@@ -749,10 +825,9 @@ const fail=e=>{$('#main').innerHTML=`<div class="empty">${esc(e.message)}<br><a 
 async function renderMe(){
   clearInterval(TIMER);if(needMe())return;loading();
   let u,pend=[],unread=0,notiN=0;
-  try{[u,pend]=await Promise.all([api('users/'+ME.id),api('me/pending-votes')]);unread=(await api('dm/unread')).count;notiN=(await api('notifications/unread')).count}catch(e){return fail(e)}
+  try{u=await api('users/'+ME.id);unread=(await api('dm/unread')).count;notiN=(await api('notifications/unread')).count}catch(e){return fail(e)}
   $('#main').innerHTML=`<div class="pgrid"><div>${profileCard(u,true)}${statsCard(u,true)}</div><div>
-   ${pend.length?`<a class="notice" href="#/vote/${pend[0].id}"><b>🙌 매너 투표를 기다리는 매치 ${pend.length}개</b><span>투표하러 가기 ›</span></a>`:''}
-   <div class="mcard">${mrow('#/dm','💬','쪽지함',unread?`<i class="cnt">${unread}</i>`:'')}${mrow('#/fav','❤️','관심 모집')}${mrow('#/mine/host','👑','내가 모집한 매칭',u.stats.hosted?`<i class="cnt" style="background:var(--green)">${u.stats.hosted}</i>`:'')}${mrow('#/mine','📅','내 모집 · 참여 내역')}${mrow('#/manner','🏅','매너 점수 내역')}${mrow('#/noti','🔔','알림',notiN?`<i class="cnt">${notiN}</i>`:'')}${mbtn('notif','⚙️','알림 설정')}${mbtn('edit','⚙️','프로필 편집 (주로 하는 운동)')}</div>
+   <div class="mcard">${mrow('#/dm','💬','쪽지함',unread?`<i class="cnt">${unread}</i>`:'')}${mrow('#/fav','❤️','관심 모집')}${mrow('#/mine/host','👑','내가 모집한 매칭',u.stats.hosted?`<i class="cnt" style="background:var(--green)">${u.stats.hosted}</i>`:'')}${mrow('#/mine','📅','내 모집 · 참여 내역')}${mrow('#/manner','🟨','노쇼 카드 내역')}${mrow('#/noti','🔔','알림',notiN?`<i class="cnt">${notiN}</i>`:'')}${mbtn('notif','⚙️','알림 설정')}${mbtn('edit','⚙️','프로필 편집 (주로 하는 운동)')}</div>
    <div class="mcard">${mbtn('logout','↪️','로그아웃')}</div></div></div>`;
   $('#main').onclick=async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
     if(a==='notif')notifDlg();else if(a==='edit')profileDlg();
@@ -762,7 +837,7 @@ async function renderUser(id){
   clearInterval(TIMER);if(ME&&id===ME.id){location.hash='#/me';return}loading();
   let u;try{u=await api('users/'+id)}catch(e){return fail(e)}
   $('#main').innerHTML=`<a class="back" href="#/">← 돌아가기</a><div class="pgrid" style="margin-top:0"><div>${profileCard(u,false)}${statsCard(u,false)}</div><div class="mcard" style="padding:14px">
-   <p class="meta" style="margin:6px 10px">매너 점수는 함께 운동한 사람들의 투표와 노쇼 기록으로 만들어져요.</p>
+   
    <button class="mrow" data-act="dm"><span class="mi">💬</span><span class="ml">쪽지 보내기</span><span class="mc">›</span></button>
    <button class="mrow" data-act="block"><span class="mi">🚫</span><span class="ml">${u.blocked?'차단 해제':'차단하기'}</span><span class="mc">›</span></button></div></div>`;
   $('#main').onclick=async e=>{const b=e.target.closest('[data-act]');if(!b)return;
@@ -774,20 +849,21 @@ async function renderUser(id){
 let MINETAB='up',MINEROLE='all';
 async function renderMine(role='all'){
   clearInterval(TIMER);if(needMe())return;MINEROLE=role;loading();
-  let all,pend=[];try{[all,pend]=await Promise.all([api('posts'),api('me/pending-votes')])}catch(e){return fail(e)}
+  let all,pend=[];try{all=await api('posts')}catch(e){return fail(e)}
   ALL=all;
   const mineAll=all.filter(p=>p.host_id===ME.id||p.joined),isHost=p=>p.host_id===ME.id;
-  const nHost=mineAll.filter(isHost).length,nJoin=mineAll.length-nHost,pid=new Set(pend.map(x=>x.id));
+  const inTab=p=>MINETAB==='up'?!p.past:p.past,tabAll=mineAll.filter(inTab),nHost=tabAll.filter(isHost).length,nJoin=tabAll.length-nHost,pid=new Set(pend.map(x=>x.id));   // 전체/모집/참여 숫자는 지금 보는 탭(예정·지난) 기준
   const base=mineAll.filter(p=>MINEROLE==='host'?isHost(p):MINEROLE==='joined'?!isHost(p):true);
   const up=base.filter(p=>!p.past),past=base.filter(p=>p.past).reverse(),list=MINETAB==='up'?up:past;
   const empty=MINEROLE==='host'?(MINETAB==='up'?'예정된 내 모집이 없어요.<br>첫 모집글을 올려 보세요!':'지난 내 모집이 없어요.'):(MINETAB==='up'?'예정된 운동이 없어요.':'지난 운동이 없어요.');
-  const tag=p=>isHost(p)?`<div class="meta" style="margin:12px 0 -8px"><b style="color:var(--limeTxt)">👑 내가 모집</b> · 신청 ${p.count-1}명 · 정원 ${p.capacity}명${p.closed?' · 마감':''}</div>`:`<div class="meta" style="margin:12px 0 -8px">🙋 참여</div>`;
+  const tag=p=>isHost(p)?`<div class="meta" style="margin:12px 0 -8px"><b style="color:var(--limeTxt)">👑 내가 모집</b> · 신청 ${p.count-1}명 · 모집 ${p.capacity-1}명${p.closed?' · 마감':''}</div>`:`<div class="meta" style="margin:12px 0 -8px">🙋 참여</div>`;
   const seg=(k,label,n)=>`<button class="${MINEROLE===k?'on':''}" data-role="${k}">${label} ${n}</button>`;
   $('#main').innerHTML=`<a class="back" href="#/me">← 내 프로필</a><h2 style="margin:0 0 4px">내 모집 · 참여 내역</h2>
    <div class="utabs"><button class="${MINETAB==='up'?'on':''}" data-tab="up">예정<small>${up.length}</small></button><button class="${MINETAB==='past'?'on':''}" data-tab="past">지난 운동<small>${past.length}</small></button></div>
-   <div style="margin:14px 0 2px"><div class="seg">${seg('all','전체',mineAll.length)}${seg('host','👑 내가 모집',nHost)}${seg('joined','🙋 참여',nJoin)}</div></div>
-   ${list.length?list.map(p=>tag(p)+rowHtml(p)+(pid.has(p.id)?`<div style="margin:-6px 0 8px"><a class="pri" href="#/vote/${p.id}" style="display:inline-block;padding:7px 14px;font-size:13px">🙌 매너 투표하기</a></div>`:'')+'<hr class="sep">').join(''):`<div class="empty">${empty}</div>`}`;
-  $('#main').onclick=e=>{const r=e.target.closest('[data-role]');if(r)return renderMine(r.dataset.role);
+   <div style="margin:14px 0 2px"><div class="seg">${seg('all','전체',tabAll.length)}${seg('host','👑 내가 모집',nHost)}${seg('joined','🙋 참여',nJoin)}</div></div>
+   ${list.length?list.map(p=>tag(p)+rowHtml(p)+(canLate(p)?`<div style="margin:-6px 0 8px"><button class="pri" data-late="${p.id}" style="padding:7px 14px;font-size:13px">⏰ 지각 알리기</button> <span class="meta">매치 확정 · 늦으면 모집자에게 쪽지</span></div>`:'')+(pid.has(p.id)?`<div style="margin:-6px 0 8px"><a class="pri" href="#/vote/${p.id}" style="display:inline-block;padding:7px 14px;font-size:13px">🙌 매너 투표하기</a></div>`:'')+'<hr class="sep">').join(''):`<div class="empty">${empty}</div>`}`;
+  $('#main').onclick=e=>{const lt=e.target.closest('[data-late]');if(lt){e.stopPropagation();const p=ALL.find(x=>x.id===+lt.dataset.late);if(p)lateGo(p);return}
+    const r=e.target.closest('[data-role]');if(r)return renderMine(r.dataset.role);
     const t=e.target.closest('[data-tab]');if(t){MINETAB=t.dataset.tab;return renderMine(MINEROLE)}
     const h=e.target.closest('[data-fav]');if(h){e.stopPropagation();return toggleFav(+h.dataset.fav,false)}
     const rw=e.target.closest('[data-open]');if(rw)location.hash='#/post/'+rw.dataset.open};
@@ -797,15 +873,14 @@ async function renderMine(role='all'){
 async function renderManner(){
   clearInterval(TIMER);if(needMe())return;loading();
   let m;try{m=await api('me/manner')}catch(e){return fail(e)}
-  const mi=mannerInfo(m.score);
-  const dir={up:['up','▲','올랐어요'],down:['dn','▼','내려갔어요'],bigdown:['dn','▼','크게 내려갔어요']};
-  $('#main').innerHTML=`<a class="back" href="#/me">← 내 프로필</a><div class="scard" style="margin-top:0"><div class="mbig"><div class="meta">내 매너 점수</div><b>${mi.e} ${m.score}</b><div class="meta">${mi.t}</div></div><div class="mbar"><i style="width:${m.score}%"></i></div></div>
-   <div class="scard"><h4>점수는 이렇게 바뀌어요</h4>
-    <p style="margin:0 0 10px;font-size:14px;color:#374151">매너 있게 운동에 참여하고, 경기가 끝난 뒤 함께한 사람들의 <b>매너 투표</b>가 반영되어 점수가 계산돼요. 점수는 오르거나 내려갈 수 있어요.</p>
-    <p style="margin:0 0 10px;font-size:14px;color:#374151">약속한 운동에 나오지 않는 <b>노쇼</b>를 하면 점수가 크게 하락해요.</p>
-    <p style="margin:0 0 10px;font-size:14px;color:#374151">참가가 어려워지면 가능한 한 일찍 신청을 취소해 주세요.</p>
-    <p class="meta" style="margin:0">누가 투표했는지는 공개되지 않아요.</p></div>
-   <div class="scard"><h4>최근 변동</h4>${m.events.length?m.events.map(e=>{const d=dir[e.dir]||dir.down;return `<div class="ev"><span class="dl ${d[0]}">${d[1]}</span><div style="flex:1;min-width:0"><div>${esc(e.label)}</div><div class="meta">${d[2]} · ${e.post_id&&e.title!=='(삭제된 모집)'?`<a class="link" href="#/post/${e.post_id}" style="padding:0">${esc(e.title)}</a>`:esc(e.title)} · ${esc(fmtTs(e.created))}</div>${e.reason?`<div class="meta" style="margin-top:3px">이유(익명) · ${esc([...e.reason.tags,...(e.reason.text?['“'+e.reason.text+'”']:[])].join(' · '))}</div>`:''}</div></div>`}).join(''):'<div class="empty" style="padding:24px 0">아직 변동 내역이 없어요.</div>'}</div>`;
+  const cd=m.cards,nx=cd.next_days;
+  const state=cd.card==='red'?`🟥 <b>레드카드</b> · ${esc((cd.until||'').replace('T',' '))}까지 이용 제한`:cd.card==='yellow'?`🟨 <b>옐로카드</b> · 경고예요. 한 번 더 기록되면 ${nx}일간 이용 제한`:'✅ 카드 없음'+(cd.count?` <span class="meta">(누적 노쇼 ${cd.count}회 · 다음엔 ${nx}일 제한)</span>`:'');
+  $('#main').innerHTML=`<a class="back" href="#/me">← 내 프로필</a><div class="scard" style="margin-top:0"><h4>노쇼 카드</h4><div style="font-size:15px">${state}</div></div>
+   <div class="scard"><h4>카드는 이렇게 관리돼요</h4>
+    <p style="margin:0 0 10px;font-size:14px;color:#374151">약속한 운동에 나오지 않으면 <b>노쇼</b>로 신고될 수 있어요. 1회는 <b>🟨 옐로카드(경고만)</b>예요.</p>
+    <p style="margin:0 0 10px;font-size:14px;color:#374151">2회부터 <b>🟥 레드카드</b>로 <b>3일 → 7일 → 15일 → 30일</b>, 그 뒤로는 1번마다 30일씩 늘어나며 수플레이를 이용할 수 없어요. 제한이 끝나면 카드는 사라지지만 누적 횟수는 남아요.</p>
+    <p class="meta" style="margin:0">늦을 것 같다면 노쇼가 되기 전에 ⏰ 지각 알리기로 모집자에게 알려 주세요.</p></div>
+   <div class="scard"><h4>노쇼 기록</h4>${m.events.length?m.events.map(e=>`<div class="ev"><span class="dl dn">🟨</span><div style="flex:1;min-width:0"><div>노쇼로 기록됐어요</div><div class="meta">${e.post_id&&e.title!=='(삭제된 모집)'?`<a class="link" href="#/post/${e.post_id}" style="padding:0">${esc(e.title)}</a>`:esc(e.title)} · ${esc(fmtTs(e.created))}</div></div></div>`).join(''):'<div class="empty" style="padding:24px 0">노쇼 기록이 없어요 👍</div>'}</div>`;
 }
 
 /* 경기 후 매너 투표 */
@@ -855,7 +930,7 @@ function reasonDlg(name,cur,cb){
   d.querySelector('#ok').onclick=async()=>{try{await cb([...sel],d.querySelector('#rx').value.trim());close_()}catch(e){d.querySelector('#err').textContent=e.message}};
 }
 /* 앱을 열었을 때: 끝난 확정 매치에 아직 투표를 안 했다면 안내 창 */
-async function checkPendingVotes(){
+async function checkPendingVotes(){return;
   if(!ME||$('#dlg').open||location.hash.startsWith('#/vote/'))return;
   try{const list=await api('me/pending-votes','GET',undefined,true),now=Date.now();
     const p=list.find(x=>{try{return now-(+localStorage.getItem('suplay_vsnooze_'+x.id)||0)>6*3600e3}catch(e){return true}});if(!p)return;
@@ -877,18 +952,23 @@ async function renderDmList(){
 async function renderThread(uid){
   clearInterval(TIMER);if(needMe())return;if(uid===ME.id){location.hash='#/dm';return}
   let t;try{t=await api('dm/'+uid)}catch(e){return fail(e)}
-  let last=0,lastDay='',blocked=t.blocked;
+  let last=0,lastDay='',blocked=t.blocked,ATT=null;   // ATT: 이번 쪽지에 붙여 보낼 모집글 카드 {id,title,ctx}
+  try{const a=sessionStorage.getItem('suplay_dm_post_'+uid);if(a){ATT=JSON.parse(a);sessionStorage.removeItem('suplay_dm_post_'+uid)}}catch(x){}
   $('#main').innerHTML=`<div class="dmhead"><a class="back" href="#/dm" style="margin:0">←</a><a class="av" href="#/user/${uid}">${esc(t.user.nickname.slice(0,1))}</a><a href="#/user/${uid}" style="flex:1;font-weight:800">${esc(t.user.nickname)}</a><button class="sm" id="blk"></button></div><div class="thread" id="th"></div><div id="dmin"></div>`;
   const th=$('#th');
   const bub=m=>{const day=m.created.slice(0,10);let h='';if(day!==lastDay){lastDay=day;h=`<div class="dsep">${dayLabel(day)}</div>`}
+    if(m.post){const p=m.post,cap=m.ctx==='late'?'⏰ 지각을 알려요':'📌 이 글 보고 연락드려요';
+      return h+(p.deleted?`<div class="pmsg gone ${m.mine?'me':'you'}"><div class="pc">${cap}</div><div class="pt">삭제된 모집글이에요</div><small>${hm(m.created)}</small></div>`
+       :`<a class="pmsg ${m.mine?'me':'you'}" href="#/post/${p.id}"><div class="pc">${cap}</div><div class="pt">${EMO[p.sport]||'🏅'} ${esc(p.title)}</div><div class="pm">${esc(p.date)} ${esc(p.time)} · ${esc(p.place)}</div><small>${hm(m.created)}</small></a>`)}
     return h+`<div class="bub ${m.mine?'me':'you'}">${esc(m.body)}<small>${hm(m.created)}</small></div>`};
   const add=ms=>{if(!ms.length)return;if(th.dataset.empty){th.innerHTML='';th.dataset.empty=''}const first=!last,near=document.documentElement.scrollHeight-window.innerHeight-window.scrollY<240;
     th.insertAdjacentHTML('beforeend',ms.map(bub).join(''));last=ms[ms.length-1].id;if(first||near)window.scrollTo(0,document.documentElement.scrollHeight)};
   const poll=async()=>{try{const r=await api(`dm/${uid}?after=${last}`);add(r.messages);if(r.messages.some(m=>!m.mine))pollUnread()}catch(e){}};
   const drawIn=()=>{$('#blk').textContent=blocked?'차단 해제':'차단';
-    $('#dmin').innerHTML=blocked?'<div class="nstat warn">차단한 사용자예요. 차단을 풀어야 쪽지를 보낼 수 있어요.</div>':'<div class="dmbar"><textarea id="mi" rows="1" maxlength="500" placeholder="쪽지를 입력하세요 (Enter 전송 · Shift+Enter 줄바꿈)"></textarea><button class="pri" id="snd">보내기</button></div><div class="err" id="err"></div>';
+    $('#dmin').innerHTML=blocked?'<div class="nstat warn">차단한 사용자예요. 차단을 풀어야 쪽지를 보낼 수 있어요.</div>':`${ATT?`<div class="pattach"><span>${ATT.ctx==='late'?'⏰ 지각 알림':'📌 이 글 보고 연락드려요'}</span><b>${esc(ATT.title)}</b><button class="sm" id="detach" type="button">✕</button></div>`:''}<div class="dmbar"><textarea id="mi" rows="1" maxlength="500" placeholder="쪽지를 입력하세요 (Enter 전송 · Shift+Enter 줄바꿈)"></textarea><button class="pri" id="snd">보내기</button></div><div class="err" id="err"></div>`;
     if(blocked)return;const mi=$('#mi'),snd=$('#snd');
-    const send=async()=>{const body=mi.value.trim();if(!body)return;snd.disabled=true;try{await api('dm/'+uid,'POST',{body});mi.value='';$('#err').textContent='';await poll()}catch(e){$('#err').textContent=e.message}finally{snd.disabled=false;mi.focus()}};
+    const dt=$('#detach');if(dt)dt.onclick=()=>{ATT=null;drawIn()};
+    const send=async()=>{const body=mi.value.trim();if(!body&&!ATT)return;snd.disabled=true;try{await api('dm/'+uid,'POST',ATT?{body,post_id:ATT.id,ctx:ATT.ctx}:{body});ATT=null;mi.value='';await poll();drawIn()}catch(e){$('#err').textContent=e.message}finally{snd.disabled=false;mi.focus()}};
     try{const dk='suplay_dm_draft_'+uid,dr=sessionStorage.getItem(dk);if(dr){mi.value=dr;sessionStorage.removeItem(dk);mi.focus()}}catch(x){}   // 모집글에서 넘어왔으면 인사말을 미리 채운다
     snd.onclick=send;mi.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}}};
   $('#blk').onclick=async()=>{try{await api(`users/${uid}/block`,blocked?'DELETE':'POST');blocked=!blocked;drawIn()}catch(e){toast(e.message)}};
@@ -937,6 +1017,16 @@ function route(){
   else if(h.startsWith('#/vote/'))renderVote(+h.slice(7));
   else renderList(false);
 }
+
+/* 모바일 하단 탭바: 현재 화면 표시 · 쪽지 점 동기화 · 대화방에서는 숨김 · ＋ 는 모집글 쓰기 */
+function syncNav(){const h=location.hash||'#/';
+  const k=/^#\/(me|mine|manner|noti|user|vote)/.test(h)?'me':h.startsWith('#/dm')?'dm':h.startsWith('#/comm')?'comm':(h==='#/'||h.startsWith('#/post')||h==='#/fav')?'list':'';
+  document.querySelectorAll('#mnav [data-m]').forEach(a=>a.classList.toggle('on',a.dataset.m===k));
+  document.body.classList.toggle('nonav',/^#\/dm\/\d+/.test(h))}
+(()=>{const src=$('#dmdot'),dst=$('#mdot');if(src&&dst)new MutationObserver(()=>{dst.hidden=src.hidden}).observe(src,{attributes:true,attributeFilter:['hidden']});
+  $('#mnew').onclick=()=>{if(!needLogin())postDlg()};
+  $('#mnav').onclick=e=>{const a=e.target.closest('[data-m]');if(a&&a.dataset.m!=='list'&&a.dataset.m!=='comm'&&!ME){e.preventDefault();authDlg()}};
+  window.addEventListener('hashchange',syncNav);syncNav()})();
 window.onhashchange=route;
 (async()=>{if(ME&&!TOK)setMe(null);META=await api('meta');renderWho();renderBell();pushSync();pollUnread();route();setTimeout(checkPendingVotes,800)})();
 </script></body></html>

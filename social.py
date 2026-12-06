@@ -19,10 +19,10 @@ DB = os.path.join(BASE, "suplay.db")
 router = APIRouter(prefix="/api")
 
 BASE_SCORE, MIN_SCORE, MAX_SCORE = 50, 0, 100
-DELTA = {"vote_up": 1, "vote_down": -2, "noshow": -10, "late_cancel": -3}
+DELTA = {"vote_up": 1, "vote_down": -2, "noshow": 0, "late_cancel": -3}
 # 사용자에게 보이는 이름 (점수 기준·숫자는 화면에 공개하지 않는다)
 LABEL = {"vote_up": "👍 매너 투표를 받았어요", "vote_down": "👎 아쉬웠다는 투표를 받았어요",
-         "noshow": "노쇼로 기록됐어요", "late_cancel": "늦은 신청 취소"}
+         "noshow": "노쇼로 기록됐어요 (카드)", "late_cancel": "늦은 신청 취소"}
 LATE_HOURS = 3      # 시작 몇 시간 전부터의 취소를 '늦은 취소'로 볼지
 REPORT_HOURS = 72   # 노쇼 신고 가능 기간 (시작 후)
 VOTE_HOURS = 24     # 매너 투표 가능 기간 (종료 후 24시간) — 푸시 요청도 같은 기간 안에만 보낸다
@@ -88,6 +88,9 @@ def init():
     CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY);
     """)
     _posts_autoincrement(c)
+    if "post_id" not in [r[1] for r in c.execute("PRAGMA table_info(messages)")]:
+        c.execute("ALTER TABLE messages ADD COLUMN post_id INTEGER")   # 모집글 카드 쪽지: 어떤 글 때문에 보낸 쪽지인지
+        c.execute("ALTER TABLE messages ADD COLUMN ctx TEXT")
     if "reason" not in [r[1] for r in c.execute("PRAGMA table_info(manner_log)")]:
         c.execute("ALTER TABLE manner_log ADD COLUMN reason TEXT")   # 👎 투표 이유 (JSON: {tags, text})
     for t in ("attendance", "host_reports"):  # 이전 설계(모집자 출석 체크)의 빈 테이블 정리 — 데이터가 있으면 건드리지 않는다
@@ -109,6 +112,9 @@ def init():
         c.execute("UPDATE community SET created=strftime('%m-%d %H:%M', '2026-'||created, '+9 hours') "
                   "WHERE created GLOB '[0-1][0-9]-[0-3][0-9] [0-2][0-9]:[0-5][0-9]'")
         c.execute("INSERT INTO migrations VALUES('kst_shift_v1')")
+    if not c.execute("SELECT 1 FROM migrations WHERE name='noshow_cards_v1'").fetchone():
+        c.execute("UPDATE manner_log SET delta=0 WHERE kind='noshow'")   # 노쇼는 매너 점수에서 빼고 카드제로 따로 관리
+        c.execute("INSERT INTO migrations VALUES('noshow_cards_v1')")
     c.commit()
     c.close()
 
@@ -177,7 +183,7 @@ def is_confirmed(c, p):
 def late_cancel(p, uid):
     """시작 3시간 이내(시작 전) 신청 취소는 감점. 같은 모집에서 반복해도 1번만."""
     st, now = start_of(p), datetime.now()
-    if st and st - timedelta(hours=LATE_HOURS) <= now < st:
+    if False and st and st - timedelta(hours=LATE_HOURS) <= now < st:   # 매너 점수 폐지: 감점 없음
         c = conn()
         _log(c, uid, p["id"], "late_cancel")
         c.commit()
@@ -214,7 +220,7 @@ def post_extras(c, r, uid, member_ids):
     ended = en is not None and now >= en
     report_open = started and now <= st + timedelta(hours=REPORT_HOURS)
     confirmed = is_confirmed(c, r)
-    vote_open = ended and now <= en + timedelta(hours=VOTE_HOURS) and confirmed
+    vote_open = False   # 매너 투표 폐지
     parts = [r["host_id"], *member_ids]
     applied = noshow_applied(c, pid)
     my_votes, my_reasons = {}, {}
@@ -251,7 +257,7 @@ def user_stats(c, uid):
             "hosted": sum(1 for p in mine if p["host_id"] == uid),
             "upcoming": sum(1 for p in mine if (end_of(p) or now) > now),
             "praise_received": k.get("vote_up", 0), "praise_sent": sent,
-            "noshow": k.get("noshow", 0), "late_cancel": k.get("late_cancel", 0)}
+            "noshow": k.get("noshow", 0), "card": auth.noshow_cards(c, uid), "late_cancel": k.get("late_cancel", 0)}
 
 
 # ---------- 프로필 / 차단 / 매너 내역 ----------
@@ -263,7 +269,7 @@ def user_profile(uid: int, me_id=Depends(uid_dep)):
         c.close()
         raise HTTPException(404, "없는 사용자입니다")
     out = {"id": u["id"], "nickname": u["nickname"], "sports": json.loads(u["sports"] or "[]"),
-           "manner": scores(c, [uid])[uid], "stats": user_stats(c, uid), "is_me": me_id == uid, "blocked": False}
+           "stats": user_stats(c, uid), "is_me": me_id == uid, "blocked": False}
     if me_id:
         out["blocked"] = bool(c.execute("SELECT 1 FROM blocks WHERE user_id=? AND blocked_id=?", (me_id, uid)).fetchone())
     c.close()
@@ -294,16 +300,13 @@ def unblock(uid: int, me_id=Depends(uid_dep)):
 
 @router.get("/me/manner")
 def my_manner(me_id=Depends(uid_dep)):
+    """노쇼 카드 내역 (매너 점수는 폐지)."""
     need(me_id)
     c = conn()
-    ev = c.execute("SELECT l.kind,l.delta,l.created,l.post_id,p.title,l.reason FROM manner_log l LEFT JOIN posts p ON p.id=l.post_id "
-                   "WHERE l.user_id=? ORDER BY l.id DESC LIMIT 100", (me_id,)).fetchall()
-    # 점수 규칙·기간·증감 숫자는 내려주지 않는다 (방향만: 올랐어요 / 내려갔어요 / 크게 내려갔어요)
-    dirof = lambda d: "up" if d > 0 else ("bigdown" if d <= -5 else "down")
-    out = {"score": scores(c, [me_id])[me_id],
-           "events": [{"kind": e["kind"], "label": LABEL.get(e["kind"], e["kind"]), "dir": dirof(e["delta"]), "created": e["created"],
-                      "post_id": e["post_id"], "title": e["title"] or "(삭제된 모집)",
-                       "reason": _reason_out(e["reason"]) if e["kind"] == "vote_down" and e["reason"] else None} for e in ev]}
+    ev = c.execute("SELECT l.created,l.post_id,p.title FROM manner_log l LEFT JOIN posts p ON p.id=l.post_id "
+                   "WHERE l.user_id=? AND l.kind='noshow' ORDER BY l.id DESC LIMIT 100", (me_id,)).fetchall()
+    out = {"cards": auth.noshow_cards(c, me_id),
+           "events": [{"created": e["created"], "post_id": e["post_id"], "title": e["title"] or "(삭제된 모집)"} for e in ev]}
     c.close()
     return out
 
@@ -352,7 +355,7 @@ def _report_check(c, pid, me_id, target):
 
 @router.post("/posts/{pid}/noshow/{target}")
 def report_noshow(pid: int, target: int, me_id=Depends(uid_dep)):
-    """노쇼 신고 (매칭 확정 여부와 무관). 모집자의 신고이거나 다른 참여자 과반수가 신고하면 매너 점수가 깎인다."""
+    """노쇼 신고 (매칭 확정 여부와 무관). 모집자의 신고이거나 다른 참여자 과반수가 신고하면 노쇼가 기록된다(매너 점수와 별개: 1회 옐로카드=경고, 2회부터 레드카드=3·7·15·30일… 이용 제한)."""
     need(me_id)
     c = conn()
     p = _report_check(c, pid, me_id, target)
@@ -363,8 +366,14 @@ def report_noshow(pid: int, target: int, me_id=Depends(uid_dep)):
     c.commit()
     c.close()
     if new:
-        push.notify(target, pid, "manner", "노쇼로 기록됐어요",
-                    f'‘{p["title"]}’ 불참 신고가 접수돼 매너 점수가 크게 내려갔어요. 억울하면 쪽지로 문의해 보세요.', "#/manner", dedup=False)
+        cd = auth.noshow_cards(c2 := conn(), target)
+        c2.close()
+        if cd["card"] == "red":
+            push.notify(target, pid, "manner", "🟥 레드카드: 이용이 제한돼요",
+                        f'‘{p["title"]}’ 노쇼가 {cd["count"]}번째로 기록돼 {cd["until"].replace("T", " ")}까지 수플레이를 이용할 수 없어요.', "#/manner", dedup=False)
+        else:
+            push.notify(target, pid, "manner", "🟨 옐로카드: 노쇼가 기록됐어요",
+                        f'‘{p["title"]}’ 불참 신고가 접수됐어요. 이번엔 경고만 드려요. 한 번 더 기록되면 {auth.ban_days(2)}일간 이용이 제한돼요. 억울하면 쪽지로 문의해 보세요.', "#/manner", dedup=False)
     return {"ok": True, "reports": n, "applied": applied}
 
 
@@ -406,6 +415,7 @@ def _vote_check(c, pid, me_id, to):
 @router.post("/posts/{pid}/vote/{to}")
 def vote(pid: int, to: int, v: VoteIn, me_id=Depends(uid_dep)):
     need(me_id)
+    raise HTTPException(410, "매너 투표는 더 이상 운영하지 않아요")
     if v.value not in (1, -1):
         raise HTTPException(400, "투표 값이 올바르지 않아요")
     c = conn()
@@ -420,6 +430,7 @@ def vote(pid: int, to: int, v: VoteIn, me_id=Depends(uid_dep)):
 @router.delete("/posts/{pid}/vote/{to}")
 def unvote(pid: int, to: int, me_id=Depends(uid_dep)):
     need(me_id)
+    raise HTTPException(410, "매너 투표는 더 이상 운영하지 않아요")
     c = conn()
     _vote_check(c, pid, me_id, to)
     c.execute("DELETE FROM manner_log WHERE user_id=? AND post_id=? AND from_id=? AND kind IN ('vote_up','vote_down')", (to, pid, me_id))
@@ -431,6 +442,7 @@ def unvote(pid: int, to: int, me_id=Depends(uid_dep)):
 @router.get("/me/pending-votes")
 def pending_votes(me_id=Depends(uid_dep)):
     """종료 후 아직 매너 투표를 다 안 한 확정 매치 (앱을 열었을 때 '오늘 매치 어떠셨나요?' 창에 쓴다)."""
+    return []   # 매너 투표 폐지
     if not me_id:
         return []
     c = conn()
@@ -464,7 +476,7 @@ def tick():
     jobs = []
     for p in c.execute("SELECT * FROM posts WHERE start_confirmed=1 AND date>=?", ((now - timedelta(days=3)).strftime("%Y-%m-%d"),)).fetchall():
         en = end_of(p)
-        if en and en <= now <= en + timedelta(hours=VOTE_HOURS):  # 종료 직후부터 투표 기간 안에서만 요청
+        if False:  # 매너 투표 폐지: 투표 요청 알림을 보내지 않는다
             jobs.append((p, [p["host_id"], *_members(c, p["id"])]))
     c.close()
     for p, users in jobs:
@@ -497,8 +509,13 @@ def start_scheduler():
 _rate = defaultdict(deque)
 
 
+CTX_TEXT = {"inquiry": "이 글 보고 연락드려요", "late": "지각을 알려요"}
+
+
 class MsgIn(BaseModel):
-    body: str
+    body: str = ""
+    post_id: Optional[int] = None   # 모집글 카드를 먼저 붙여 보낸다 (어떤 글 때문에 보낸 쪽지인지 구분)
+    ctx: str = "inquiry"           # inquiry(이 글 보고 연락드려요) | late(지각 알림)
 
 
 @router.get("/dm/unread")
@@ -529,6 +546,15 @@ def dm_inbox(me_id=Depends(uid_dep)):
     return out
 
 
+def _msg_out(c, m, me_id):
+    o = {"id": m["id"], "mine": m["from_id"] == me_id, "body": m["body"], "created": m["created"]}
+    if m["post_id"]:
+        p = c.execute("SELECT id,title,sport,date,time,place FROM posts WHERE id=?", (m["post_id"],)).fetchone()
+        o["post"] = dict(p) if p else {"id": m["post_id"], "deleted": True}
+        o["ctx"] = m["ctx"] or "inquiry"
+    return o
+
+
 @router.get("/dm/{uid}")
 def dm_thread(uid: int, after: int = 0, me_id=Depends(uid_dep)):
     need(me_id)
@@ -546,16 +572,16 @@ def dm_thread(uid: int, after: int = 0, me_id=Depends(uid_dep)):
         rows = c.execute("SELECT * FROM messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) ORDER BY id DESC LIMIT 100",
                          (me_id, uid, uid, me_id)).fetchall()[::-1]
     blocked = bool(c.execute("SELECT 1 FROM blocks WHERE user_id=? AND blocked_id=?", (me_id, uid)).fetchone())
+    msgs = [_msg_out(c, m, me_id) for m in rows]
     c.close()
-    return {"user": {"id": u["id"], "nickname": u["nickname"]}, "blocked": blocked,
-            "messages": [{"id": m["id"], "mine": m["from_id"] == me_id, "body": m["body"], "created": m["created"]} for m in rows]}
+    return {"user": {"id": u["id"], "nickname": u["nickname"]}, "blocked": blocked, "messages": msgs}
 
 
 @router.post("/dm/{uid}")
 def dm_send(uid: int, m: MsgIn, me_id=Depends(uid_dep)):
     need(me_id)
     body = m.body.strip()
-    if not body or len(body) > DM_MAX_LEN:
+    if (not body and not m.post_id) or len(body) > DM_MAX_LEN:
         raise HTTPException(400, f"쪽지는 1~{DM_MAX_LEN}자로 입력하세요")
     if uid == me_id:
         raise HTTPException(400, "나에게는 쪽지를 보낼 수 없어요")
@@ -577,11 +603,22 @@ def dm_send(uid: int, m: MsgIn, me_id=Depends(uid_dep)):
     if c.execute("SELECT 1 FROM blocks WHERE user_id=? AND blocked_id=?", (uid, me_id)).fetchone():
         c.close()
         raise HTTPException(403, "이 사용자에게는 쪽지를 보낼 수 없어요")
+    ptitle = None
+    if m.post_id:
+        pr = c.execute("SELECT title FROM posts WHERE id=?", (m.post_id,)).fetchone()
+        if not pr:
+            c.close()
+            raise HTTPException(404, "모집글이 없어요")
+        ptitle = pr["title"]
     q.append(now)
-    cur = c.execute("INSERT INTO messages(from_id,to_id,body,created) VALUES(?,?,?,?)",
-                    (me_id, uid, body, datetime.now().isoformat(timespec="seconds")))
+    ts = datetime.now().isoformat(timespec="seconds")
+    ctx = m.ctx if m.ctx in CTX_TEXT else "inquiry"
+    if m.post_id:   # 모집글 카드 쪽지를 먼저 넣고, 이어서 본문
+        c.execute("INSERT INTO messages(from_id,to_id,body,created,post_id,ctx) VALUES(?,?,?,?,?,?)",
+                  (me_id, uid, CTX_TEXT[ctx], ts, m.post_id, ctx))
+    mid = c.execute("INSERT INTO messages(from_id,to_id,body,created) VALUES(?,?,?,?)", (me_id, uid, body, ts)).lastrowid if body else c.execute("SELECT MAX(id) FROM messages").fetchone()[0]
     c.commit()
-    mid = cur.lastrowid
     c.close()
-    push.notify(uid, me_id, "message", f'{me_row["nickname"]}님의 쪽지', body[:80], f"#/dm/{me_id}", dedup=False)
+    pre = f"📌 ‘{ptitle[:20]}’ {CTX_TEXT[ctx]}" if ptitle else ""
+    push.notify(uid, me_id, "message", f'{me_row["nickname"]}님의 쪽지', (pre + ("\n" if pre and body else "") + body)[:90], f"#/dm/{me_id}", dedup=False)
     return {"id": mid}

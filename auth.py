@@ -12,7 +12,9 @@
 import base64, hashlib, hmac, json, os, re, secrets, smtplib, sqlite3, ssl, stat, threading, time
 from collections import deque
 from email.message import EmailMessage
+from datetime import datetime, timedelta
 from email.utils import formataddr
+from fastapi import HTTPException
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "suplay.db")
@@ -301,6 +303,32 @@ def new_session(uid):
     return tok
 
 
+
+def ban_days(n):
+    """노쇼 n번째 기록 때의 이용 제한 일수. 1번째는 경고(옐로카드)만, 2번째 3일 · 3번째 7일 · 4번째 15일 · 5번째 30일 · 이후 1번마다 +30일."""
+    if n <= 1:
+        return 0
+    return {2: 3, 3: 7, 4: 15}.get(n, 30 * (n - 4))
+
+
+def noshow_cards(c, uid):
+    """노쇼 카드 현황. 1회=옐로(경고만), 2회부터 레드(제한). 제한이 끝나면 카드는 없어지지만 누적 횟수(count)는 남아 다음 제한이 더 길어진다.
+    기록(manner_log)에서 매번 계산하므로 신고 철회로 기록이 지워지면 제한도 함께 풀린다. 매너 점수와는 별개다."""
+    rows = [r[0] for r in c.execute("SELECT created FROM manner_log WHERE user_id=? AND kind='noshow' ORDER BY created,id", (uid,))]
+    now, until = datetime.now(), None
+    for i, t in enumerate(rows, 1):
+        if ban_days(i):
+            try:
+                u = datetime.fromisoformat(t) + timedelta(days=ban_days(i))
+            except ValueError:
+                continue
+            until = u if until is None or u > until else until
+    banned = bool(until and until > now)
+    card = "red" if banned else ("yellow" if len(rows) == 1 else "none")
+    return {"count": len(rows), "card": card, "banned": banned, "until": until.isoformat(timespec="minutes") if banned else None,
+            "next_days": ban_days(len(rows) + 1)}
+
+
 def session_uid(tok):
     if not tok or len(tok) > 200:
         return None
@@ -310,8 +338,14 @@ def session_uid(tok):
     if r and r["expires"] >= now and r["expires"] < now + (SESSION_DAYS - 7) * 86400:  # 쓰는 동안은 만료를 뒤로 민다 (최대 주 1회 갱신)
         c.execute("UPDATE sessions SET expires=? WHERE token_hash=?", (now + SESSION_DAYS * 86400, H("session", tok)))
         c.commit()
+    uid = r["user_id"] if r and r["expires"] >= now else None
+    if uid:
+        card = noshow_cards(c, uid)
+        if card["banned"]:
+            c.close()
+            raise HTTPException(403, f'BANNED|{card["until"]}|노쇼 누적으로 {card["until"].replace("T", " ")}까지 수플레이 이용이 제한돼요')
     c.close()
-    return r["user_id"] if r and r["expires"] >= now else None
+    return uid
 
 
 def end_session(tok):

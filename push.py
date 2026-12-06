@@ -254,7 +254,7 @@ def on_join(post, joiner_id, member_ids, host_id):
     if len(member_ids) + 1 >= post["capacity"]:
         for u in [host_id, *member_ids]:
             notify(u, post["id"], "confirmed", "매칭이 확정됐어요 🎉",
-                   f'‘{post["title"]}’ 모집 인원이 모두 찼어요. {_when(post)}', url)
+                   f'‘{post["title"]}’ 매치가 확정되었어요. {_when(post)}\n늦을 것 같으면 지각을 알려주세요 ⏰', url)
 
 
 def on_cancel(post, member_ids):

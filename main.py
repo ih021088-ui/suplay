@@ -93,7 +93,7 @@ def me(uid):
 
 def user_out(u):
     return {"id": u["id"], "nickname": u["nickname"], "sports": json.loads(u["sports"]),
-            "level": u["level"], "details": json.loads(u["details"]), "manner": social.score(u["id"])}
+            "level": u["level"], "details": json.loads(u["details"])}
 
 
 class Profile(BaseModel):
@@ -300,7 +300,6 @@ def post_out(c, r, uid=None, full=False):
     members = c.execute("SELECT u.id,u.nickname,j.level FROM joins j JOIN users u ON u.id=j.user_id "
                         "WHERE j.post_id=?", (r["id"],)).fetchall()
     host = c.execute("SELECT nickname,level FROM users WHERE id=?", (r["host_id"],)).fetchone()
-    mscore = social.scores(c, [r["host_id"], *[m["id"] for m in members]])
     count = len(members) + 1  # 모집자 포함
     past = f'{r["date"]} {r["time"]}' < datetime.now().strftime("%Y-%m-%d %H:%M")
     fav_count = c.execute("SELECT COUNT(*) FROM favs WHERE post_id=?", (r["id"],)).fetchone()[0]
@@ -308,14 +307,14 @@ def post_out(c, r, uid=None, full=False):
     out = {"fav_count": fav_count, "faved": faved, "id": r["id"], "host_id": r["host_id"], "host": host["nickname"],
            "host_level": (r["host_level"] or "") if r["sport"] in FREE_SPORTS else (r["host_level"] or host["level"]),   # 러닝·볼링은 모집자 페이스/에버리지
            "want": (r["want"] or "") if "want" in r.keys() else "",
-           "host_manner": mscore.get(r["host_id"]),
            "end_time": (social.end_of(r) or datetime.now()).strftime("%H:%M"),
            "sport": r["sport"], "title": r["title"], "date": r["date"], "time": r["time"],
            "place": r["place"], "place_addr": r["place_addr"] or "", "place_x": r["place_x"] or "", "place_y": r["place_y"] or "",
            "capacity": r["capacity"], "count": count, "level": r["level"], "levels": allowed_levels(r["level"]),
-           "note": r["note"], "closed": count >= r["capacity"], "past": past,
+           "note": r["note"], "closed": count >= r["capacity"], "past": past, "confirmed": social.is_confirmed(c, r),
+           "ended": (social.end_of(r) or datetime.now()) <= datetime.now(),
            "joined": bool(uid) and any(m["id"] == uid for m in members),
-           "members": [{"id": m["id"], "nickname": m["nickname"], "level": m["level"], "manner": mscore.get(m["id"])}
+           "members": [{"id": m["id"], "nickname": m["nickname"], "level": m["level"]}
                        for m in members],
            "praised": []}
     if full:  # 상세 화면: 출석 체크·매너 투표 정보
@@ -368,9 +367,8 @@ def unfav(pid: int, x_uid: Optional[int] = Depends(auth_uid)):
     return {"ok": True}
 
 
-@app.post("/api/posts")
-def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
-    me(x_uid)
+def _validate_post(p):
+    """모집글 입력 검사·정리 (작성·수정 공용). (제목, 하고 싶은 말, 원하는 실력, 종료시각, 시작 datetime) 반환."""
     if p.sport not in SPORTS:
         raise HTTPException(400, "종목이 올바르지 않습니다")
     if not p.place.strip():
@@ -388,7 +386,7 @@ def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
             raise HTTPException(400, "모집할 수준이 올바르지 않습니다")
         p.level = ",".join(want) if want else "누구나"
     if not (2 <= p.capacity <= 50):
-        raise HTTPException(400, "필요 인원은 2~50명 (모집자 포함)입니다")
+        raise HTTPException(400, "모집 인원은 1~49명 (모집자 제외)입니다")
     # 제목·하고 싶은 말을 비우면 자동으로 채운다 (제목은 '구하는 인원' = 필요 인원에서 모집자 본인을 뺀 수)
     title = p.title.strip() or f"{p.sport} {p.capacity - 1}명 구해요"
     note = p.note.strip() or DEFAULT_NOTE
@@ -403,6 +401,13 @@ def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
             raise HTTPException(400, "종료 시간을 올바르게 입력하세요")
         if social.end_of({"date": p.date, "time": p.time, "end_time": et}) - st > timedelta(hours=8):
             raise HTTPException(400, "운동 시간은 최대 8시간까지 설정할 수 있어요")
+    return title, note, want_txt, et, st
+
+
+@app.post("/api/posts")
+def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
+    me(x_uid)
+    title, note, want_txt, et, st = _validate_post(p)
     c = db()
     cur = c.execute("INSERT INTO posts(host_id,sport,title,date,time,place,capacity,level,note,created,host_level,place_addr,place_x,place_y,end_time,want) "
                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -412,6 +417,62 @@ def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
     c.commit()
     c.close()
     return {"id": cur.lastrowid}
+
+
+@app.put("/api/posts/{pid}")
+def edit_post(pid: int, p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
+    """모집글 수정 (모집자 본인, 시작 전만). 종목은 못 바꾸고, 신청자가 있으면 수준 조건도 못 바꾼다. 인원은 현재 참가자 수 밑으로 못 줄인다."""
+    me(x_uid)
+    c = db()
+    r = c.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
+    if not r or r["host_id"] != x_uid:
+        c.close()
+        raise HTTPException(403, "수정 권한이 없습니다")
+    st0 = social.start_of(r)
+    if st0 and datetime.now() >= st0:
+        c.close()
+        raise HTTPException(400, "이미 시작된 모집은 수정할 수 없어요")
+    members = [x["user_id"] for x in c.execute("SELECT user_id FROM joins WHERE post_id=?", (pid,))]
+    p.sport = r["sport"]   # 종목 변경 불가
+    if members:
+        if r["sport"] not in FREE_SPORTS:
+            p.level = r["level"]   # 신청자가 있으면 수준 조건 고정
+            if p.host_level not in LEVELS:
+                p.host_level = r["host_level"]
+    try:
+        title, note, want_txt, et, st = _validate_post(p)
+    except HTTPException:
+        c.close()
+        raise
+    if st <= datetime.now():
+        c.close()
+        raise HTTPException(400, "시작 시각은 지금보다 뒤여야 해요")
+    if p.capacity < len(members) + 1:
+        c.close()
+        raise HTTPException(400, f"이미 {len(members) + 1}명이 참가 중이라 그보다 적게 줄일 수 없어요")
+    c.execute("UPDATE posts SET title=?,date=?,time=?,end_time=?,place=?,place_addr=?,place_x=?,place_y=?,capacity=?,level=?,note=?,host_level=?,want=?,start_confirmed=NULL WHERE id=?",
+              (title, p.date, p.time, et, p.place.strip(), p.place_addr.strip()[:100], p.place_x[:20], p.place_y[:20], p.capacity, p.level, note, p.host_level, want_txt, pid))
+    c.commit()
+    c.close()
+    changed = []
+    if (r["date"], r["time"]) != (p.date, p.time):
+        changed.append("일시")
+    if (r["place"] or "") != p.place.strip():
+        changed.append("장소")
+    if (r["capacity"] != p.capacity):
+        changed.append("모집 인원")
+    if changed:
+        push.forget_post(pid, ["reminder"])   # 시작 시각이 바뀌었을 수 있으니 30분 전 알림을 다시 보낼 수 있게
+        full = len(members) + 1 >= p.capacity
+        if not full:
+            push.forget_post(pid, ["confirmed"])
+        for u in members:
+            push.notify(u, pid, "reminder", "모집 정보가 변경됐어요",
+                        f'‘{title}’ {"·".join(changed)}이(가) 바뀌었어요. {p.date} {p.time} · {p.place.strip()}', f"#/post/{pid}", dedup=False)
+        if full:
+            for u in [x_uid, *members]:
+                push.notify(u, pid, "confirmed", "매칭이 확정되었어요 🎉", f'‘{title}’ 모집 인원이 모두 찼어요. {p.date} {p.time} · {p.place.strip()}', f"#/post/{pid}")
+    return {"id": pid}
 
 
 @app.post("/api/posts/{pid}/join")
