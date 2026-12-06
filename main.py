@@ -1,7 +1,8 @@
 import tz_kst  # noqa: F401  (한국 시각 고정 — 가장 먼저)
 import sqlite3, json, os, re, time, urllib.request, urllib.parse
+from collections import deque
 from datetime import datetime, timedelta
-from fastapi import FastAPI, HTTPException, Header, Depends
+from fastapi import FastAPI, HTTPException, Header, Depends, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -13,13 +14,14 @@ DB = os.path.join(BASE, "suplay.db")
 SPORTS = ["축구", "풋살", "농구", "배드민턴", "탁구", "러닝", "볼링"]
 FREE_SPORTS = ("러닝", "볼링")   # 입문자~선수 수준 대신 페이스(러닝)·에버리지(볼링)를 글로 직접 적는 종목
 DEFAULT_NOTE = "매너있고 재밌게 하고 싶습니다!"
+TITLE_MAX, PLACE_MAX, NOTE_MAX, DETAILS_MAX = 40, 40, 200, 2000   # 프론트 maxlength 와 같은 값 (API 직접 호출 우회 방지)
 LEVELS = ["선수 출신", "숙련자", "중급자", "초급자", "입문자"]  # PDF: 선출›비선출›취미›관심›처음
 
 app = FastAPI()
 
 
 def db():
-    c = sqlite3.connect(DB)
+    c = sqlite3.connect(DB, timeout=15)   # 다른 모듈(auth·push·social)과 같은 대기 시간
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
     return c
@@ -27,6 +29,7 @@ def db():
 
 def init():
     c = db()
+    c.execute("PRAGMA journal_mode=WAL")   # 읽기·쓰기가 서로를 막지 않게 (스케줄러·푸시 스레드와 동시에 쓰기 때문). DB 파일에 영구 저장됨
     c.executescript("""
     CREATE TABLE IF NOT EXISTS users(
       id INTEGER PRIMARY KEY, nickname TEXT UNIQUE NOT NULL,
@@ -91,6 +94,11 @@ def me(uid):
     return u
 
 
+def check_details(d):
+    if len(json.dumps(d, ensure_ascii=False)) > DETAILS_MAX:
+        raise HTTPException(400, "프로필 상세 내용이 너무 깁니다")
+
+
 def user_out(u):
     return {"id": u["id"], "nickname": u["nickname"], "sports": json.loads(u["sports"]),
             "level": u["level"], "details": json.loads(u["details"])}
@@ -130,9 +138,9 @@ def meta():
     return {"sports": SPORTS, "levels": LEVELS, "vote_tags": social.VOTE_TAGS, "reason_max": social.REASON_MAX}
 
 
-def auth_uid(x_token: Optional[str] = Header(None)):
+def auth_uid(x_token: Optional[str] = Header(None), request: Request = None):
     """로그인한 사용자 ID. 서버가 발급한 세션 토큰으로만 확인한다 (클라이언트가 보내는 숫자 ID 는 믿지 않는다)."""
-    return auth.session_uid(x_token)
+    return auth.session_uid(x_token, write=request is None or request.method not in ("GET", "HEAD"))
 
 
 class EmailIn(BaseModel):
@@ -161,7 +169,7 @@ class SignupIn(BaseModel):
     sports: list[str] = []
     level: str = "입문자"
     details: dict = {}
-    claim: bool = False   # 메일 인증 도입 전에 만든 내 닉네임 계정을 이 메일에 연결
+    claim: bool = False   # (폐지) 예전 프론트가 보내는 값 — 무시한다
 
 
 def _auth(fn, *a):
@@ -226,6 +234,7 @@ def auth_password(p: PasswordIn):
     c = db()
     u = c.execute("SELECT * FROM users WHERE email_hash=?", (eh,)).fetchone()
     if not u:
+        c.close()
         raise HTTPException(400, "가입된 계정이 없어요. 회원가입을 진행해 주세요")
     c.execute("UPDATE users SET password_hash=? WHERE id=?", (auth.hash_pw(p.password), u["id"]))
     c.commit()
@@ -244,28 +253,25 @@ def auth_signup(p: SignupIn):
         raise HTTPException(400, "닉네임은 1~12자로 입력하세요")
     if p.level not in LEVELS:
         raise HTTPException(400, "운동 수준이 올바르지 않습니다")
+    check_details(p.details)
     _auth(auth.valid_pw, p.password)
     pwh = auth.hash_pw(p.password)
     c = db()
     try:
         old = c.execute("SELECT * FROM users WHERE nickname=?", (nick,)).fetchone()
         if old:
-            if old["email_hash"]:
-                raise HTTPException(409, "이미 사용 중인 닉네임입니다")
-            if not p.claim:
-                raise HTTPException(409, "__unclaimed__")   # 메일 연결 전의 옛 계정 → 프론트가 '내 계정 연결'을 묻는다
-            c.execute("UPDATE users SET email_hash=?,password_hash=? WHERE id=?", (eh, pwh, old["id"]))
-            uid = old["id"]
+            raise HTTPException(409, "이미 사용 중인 닉네임입니다")   # 메일 연결 전의 옛 계정도 가져갈 수 없다 (닉네임만 아는 사람의 계정 탈취 방지)
         else:
             cur = c.execute("INSERT INTO users(nickname,sports,level,details,email_hash,password_hash) VALUES(?,?,?,?,?,?)",
                             (nick, json.dumps([s for s in p.sports if s in SPORTS], ensure_ascii=False),
                              p.level, json.dumps(p.details, ensure_ascii=False), eh, pwh))
             uid = cur.lastrowid
         c.commit()
+        u = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
     except sqlite3.IntegrityError:
         raise HTTPException(409, "이미 가입된 메일이거나 사용 중인 닉네임입니다")
-    u = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-    c.close()
+    finally:
+        c.close()
     auth.burn_ticket(p.ticket)
     return {"token": auth.new_session(uid), "user": user_out(u)}
 
@@ -286,6 +292,7 @@ def put_me(p: Profile, x_uid: Optional[int] = Depends(auth_uid)):
     me(x_uid)
     if p.level not in LEVELS:
         raise HTTPException(400, "운동 수준이 올바르지 않습니다")
+    check_details(p.details)
     c = db()
     c.execute("UPDATE users SET sports=?,level=?,details=? WHERE id=?",
               (json.dumps([s for s in p.sports if s in SPORTS], ensure_ascii=False), p.level,
@@ -341,6 +348,7 @@ def one_post(pid: int, x_uid: Optional[int] = Depends(auth_uid)):
     c = db()
     r = c.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
     if not r:
+        c.close()
         raise HTTPException(404, "모집글이 없습니다")
     o = post_out(c, r, x_uid, full=True)
     c.close()
@@ -373,6 +381,12 @@ def _validate_post(p):
         raise HTTPException(400, "종목이 올바르지 않습니다")
     if not p.place.strip():
         raise HTTPException(400, "장소를 입력하세요")
+    if len(p.place.strip()) > PLACE_MAX:
+        raise HTTPException(400, f"장소는 {PLACE_MAX}자 이하로 입력하세요")
+    if len(p.title.strip()) > TITLE_MAX:
+        raise HTTPException(400, f"제목은 {TITLE_MAX}자 이하로 입력하세요")
+    if len(p.note.strip()) > NOTE_MAX:
+        raise HTTPException(400, f"하고 싶은 말은 {NOTE_MAX}자 이하로 입력하세요")
     if p.sport in FREE_SPORTS:   # 러닝·볼링은 수준(입문자~선수 출신) 대신 모집자 페이스/에버리지와 '원하는 실력'을 글로 직접 적는다
         p.host_level = (p.pace or "").strip()[:20]
         p.level = "누구나"
@@ -393,10 +407,12 @@ def _validate_post(p):
     st = social.start_of({"date": p.date, "time": p.time})
     if not st:
         raise HTTPException(400, "날짜와 시간을 올바르게 입력하세요")
+    p.date = st.strftime("%Y-%m-%d")   # '2027-1-5', '9:30' 같은 값도 고정 자릿수로 정규화해서 저장 (문자열 비교가 깨지지 않게)
+    p.time = st.strftime("%H:%M")
     et = (p.end_time or "").strip()
     if et:
         try:
-            datetime.strptime(et, "%H:%M")
+            et = datetime.strptime(et, "%H:%M").strftime("%H:%M")
         except ValueError:
             raise HTTPException(400, "종료 시간을 올바르게 입력하세요")
         if social.end_of({"date": p.date, "time": p.time, "end_time": et}) - st > timedelta(hours=8):
@@ -408,6 +424,8 @@ def _validate_post(p):
 def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
     me(x_uid)
     title, note, want_txt, et, st = _validate_post(p)
+    if st <= datetime.now():
+        raise HTTPException(400, "시작 시각은 지금보다 뒤여야 해요")
     c = db()
     cur = c.execute("INSERT INTO posts(host_id,sport,title,date,time,place,capacity,level,note,created,host_level,place_addr,place_x,place_y,end_time,want) "
                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -479,28 +497,34 @@ def edit_post(pid: int, p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
 def join(pid: int, j: JoinIn, x_uid: Optional[int] = Depends(auth_uid)):
     me(x_uid)
     c = db()
-    r = c.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
-    if not r:
-        raise HTTPException(404, "모집글이 없습니다")
-    if r["host_id"] == x_uid:
-        raise HTTPException(400, "내가 쓴 모집글입니다")
-    if r["sport"] in FREE_SPORTS:   # 러닝·볼링: 수준 대신 내 페이스/에버리지(자유 입력, 비워도 됨)
-        j.level = (j.level or "").strip()[:20]
-    else:
-        if j.level not in LEVELS:
-            raise HTTPException(400, "내 수준을 선택하세요")
-        ok_lv = allowed_levels(r["level"])
-        if ok_lv and j.level not in ok_lv:
-            raise HTTPException(400, "이 모집은 " + "·".join(ok_lv) + "만 참가할 수 있어요")
-    o = post_out(c, r, x_uid)
-    if o["joined"]:
-        raise HTTPException(400, "이미 신청했습니다")
-    if o["closed"]:
-        raise HTTPException(400, "모집이 마감되었습니다")
-    c.execute("INSERT INTO joins(post_id,user_id,level) VALUES(?,?,?)", (pid, x_uid, j.level))
-    c.commit()
-    members = [x["user_id"] for x in c.execute("SELECT user_id FROM joins WHERE post_id=?", (pid,))]
-    c.close()
+    try:
+        c.execute("BEGIN IMMEDIATE")   # 쓰기 잠금을 먼저 잡아 '마감 확인 → 등록'이 동시에 끼어들 수 없게 한다 (정원 초과 방지)
+        r = c.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
+        if not r:
+            raise HTTPException(404, "모집글이 없습니다")
+        if r["host_id"] == x_uid:
+            raise HTTPException(400, "내가 쓴 모집글입니다")
+        st0 = social.start_of(r)
+        if st0 and datetime.now() >= st0:
+            raise HTTPException(400, "이미 시작된 모집에는 신청할 수 없어요")
+        if r["sport"] in FREE_SPORTS:   # 러닝·볼링: 수준 대신 내 페이스/에버리지(자유 입력, 비워도 됨)
+            j.level = (j.level or "").strip()[:20]
+        else:
+            if j.level not in LEVELS:
+                raise HTTPException(400, "내 수준을 선택하세요")
+            ok_lv = allowed_levels(r["level"])
+            if ok_lv and j.level not in ok_lv:
+                raise HTTPException(400, "이 모집은 " + "·".join(ok_lv) + "만 참가할 수 있어요")
+        o = post_out(c, r, x_uid)
+        if o["joined"]:
+            raise HTTPException(400, "이미 신청했습니다")
+        if o["closed"]:
+            raise HTTPException(400, "모집이 마감되었습니다")
+        c.execute("INSERT INTO joins(post_id,user_id,level) VALUES(?,?,?)", (pid, x_uid, j.level))
+        c.commit()
+        members = [x["user_id"] for x in c.execute("SELECT user_id FROM joins WHERE post_id=?", (pid,))]
+    finally:
+        c.close()
     push.forget_user(pid, x_uid, "approved")  # 취소 후 재신청한 경우를 위해 이전 기록 정리
     push.on_join(dict(r), x_uid, members, r["host_id"])  # 승인 알림 + (인원이 찼으면) 매칭 확정 알림
     return {"ok": True}
@@ -534,6 +558,7 @@ def del_post(pid: int, x_uid: Optional[int] = Depends(auth_uid)):
     c = db()
     r = c.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
     if not r or r["host_id"] != x_uid:
+        c.close()
         raise HTTPException(403, "삭제 권한이 없습니다")
     members = [x["user_id"] for x in c.execute("SELECT user_id FROM joins WHERE post_id=?", (pid,))]
     for t in ("joins", "praises", "favs"):
@@ -561,6 +586,7 @@ def kakao_key():
 CAMPUS_X = os.environ.get("PLACE_CENTER_X", "126.976")   # 수원대학교 (카카오 지도 기준 경도)
 CAMPUS_Y = os.environ.get("PLACE_CENTER_Y", "37.2088")   # 수원대학교 위도
 NEAR_RADIUS = 20000                                      # 가까운 곳 검색 반경 (m, 카카오 최대 20km)
+_place_rate = {}                                         # 사용자 id -> 최근 검색 시각들
 _pcache = {}                                             # (검색어, x, y) -> (저장시각, 결과) — 같은 검색을 5분간 재사용해 카카오 호출을 줄인다
 
 
@@ -596,11 +622,19 @@ def rank_places(near, far, q, limit=8):
 
 
 @app.get("/api/places")
-def places(q: str = "", x: Optional[float] = None, y: Optional[float] = None):
+def places(q: str = "", x: Optional[float] = None, y: Optional[float] = None, x_uid: Optional[int] = Depends(auth_uid)):
     """장소 자동완성: 카카오 로컬 키워드 검색 (키는 서버에만 둔다). 수원대학교(또는 내 위치) 기준 가까운 곳 우선."""
+    me(x_uid)   # 카카오 일일 할당량 보호: 로그인한 사용자만, 사용자당 1분 30회
     q = q.strip()[:40]
     if len(q) < 2:
         return {"items": []}
+    now_t = time.time()
+    dq = _place_rate.setdefault(x_uid, deque())
+    while dq and dq[0] < now_t - 60:
+        dq.popleft()
+    if len(dq) >= 30:
+        raise HTTPException(429, "검색을 너무 자주 하고 있어요. 잠시 후 다시 시도하세요")
+    dq.append(now_t)
     if not kakao_key():
         return {"items": [], "disabled": True}
     mine = x is not None and y is not None and 124 <= x <= 132 and 33 <= y <= 39   # 국내 좌표만 인정

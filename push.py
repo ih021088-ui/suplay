@@ -311,7 +311,7 @@ inbox = APIRouter(prefix="/api/notifications")
 
 def _uid(x_token: Optional[str] = Header(None)):
     import auth
-    return auth.session_uid(x_token)
+    return auth.session_uid(x_token, write=False)
 
 
 def _need(uid):

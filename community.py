@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
 import auth, push
@@ -29,8 +29,8 @@ def conn():
     return c
 
 
-def uid_dep(x_token: Optional[str] = Header(None)):
-    return auth.session_uid(x_token)
+def uid_dep(x_token: Optional[str] = Header(None), request: Request = None):
+    return auth.session_uid(x_token, write=request is None or request.method not in ("GET", "HEAD"))
 
 
 def need(uid):

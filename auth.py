@@ -329,7 +329,8 @@ def noshow_cards(c, uid):
             "next_days": ban_days(len(rows) + 1)}
 
 
-def session_uid(tok):
+def session_uid(tok, write=True):
+    """write=False(조회)면 이용 제한(레드카드) 중이어도 통과시킨다. 글쓰기·신청·쪽지 같은 변경 요청만 막는다."""
     if not tok or len(tok) > 200:
         return None
     now = int(time.time())
@@ -341,7 +342,7 @@ def session_uid(tok):
     uid = r["user_id"] if r and r["expires"] >= now else None
     if uid:
         card = noshow_cards(c, uid)
-        if card["banned"]:
+        if card["banned"] and write:
             c.close()
             raise HTTPException(403, f'BANNED|{card["until"]}|노쇼 누적으로 {card["until"].replace("T", " ")}까지 수플레이 이용이 제한돼요')
     c.close()

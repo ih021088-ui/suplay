@@ -9,3 +9,5 @@ __pycache__/
 .smtp.json
 *.bak*
 KakaoTalk_*.png
+*.db-wal
+*.db-shm

@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
 import auth, push
@@ -39,8 +39,8 @@ def conn():
     return c
 
 
-def uid_dep(x_token: Optional[str] = Header(None)):
-    return auth.session_uid(x_token)
+def uid_dep(x_token: Optional[str] = Header(None), request: Request = None):
+    return auth.session_uid(x_token, write=request is None or request.method not in ("GET", "HEAD"))
 
 
 def need(uid):
@@ -323,6 +323,17 @@ def _members(c, pid):
     return [x[0] for x in c.execute("SELECT user_id FROM joins WHERE post_id=?", (pid,))]
 
 
+def _repeat_ok(c, pid, target, reporters):
+    """이미 노쇼 기록이 있는 사람에게 새 기록(=이용 제한이 걸리는 2번째 이후)을 남겨도 되는가.
+    이전 기록들과 이번 신고를 통틀어 서로 다른 신고자가 2명 이상이어야 한다. 첫 기록(경고만)은 그대로 통과."""
+    prior = c.execute("SELECT COUNT(*) FROM manner_log WHERE user_id=? AND kind='noshow' AND post_id!=?", (target, pid)).fetchone()[0]
+    if prior == 0:
+        return True
+    past = {r[0] for r in c.execute("SELECT from_id FROM noshow_reports WHERE target_id=? AND post_id!=? AND post_id IN "
+                                    "(SELECT post_id FROM manner_log WHERE user_id=? AND kind='noshow')", (target, pid, target))}
+    return len(past | set(reporters)) >= 2
+
+
 def _noshow_sync(c, p, target):
     """신고 현황으로 노쇼 기록을 맞춘다 (신고가 늘면 기록, 철회로 조건이 깨지면 취소). 새로 기록되면 True.
     조건: 모집자가 신고했거나, 신고자가 (대상을 뺀) 다른 참여자의 과반수."""
@@ -332,6 +343,8 @@ def _noshow_sync(c, p, target):
     others = parts - {target}
     sat = bool(reporters) and ((p["host_id"] in reporters and target != p["host_id"]) or len(reporters) * 2 > len(others))
     has = bool(c.execute("SELECT 1 FROM manner_log WHERE user_id=? AND post_id=? AND kind='noshow'", (target, pid)).fetchone())
+    if sat and not has and not _repeat_ok(c, pid, target, reporters):
+        sat = False   # 이용 제한이 걸리는 2번째 이후 기록은 신고자가 2명 이상이어야 한다 (한 사람이 같은 상대를 반복 신고해 제재하는 것 방지)
     if sat and not has:
         _log(c, target, pid, "noshow")
         return True
