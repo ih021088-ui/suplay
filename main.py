@@ -390,7 +390,7 @@ def _validate_post(p):
     if p.sport in FREE_SPORTS:   # 러닝·볼링은 수준(입문자~선수 출신) 대신 모집자 페이스/에버리지와 '원하는 실력'을 글로 직접 적는다
         p.host_level = (p.pace or "").strip()[:20]
         p.level = "누구나"
-        want_txt = (p.want or "").strip()[:60]
+        want_txt = (p.want or "").strip()[:120]
     else:
         want_txt = ""
         if p.host_level not in LEVELS:

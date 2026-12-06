@@ -34,6 +34,16 @@ header{background:#fff;position:sticky;top:0;z-index:20;border-bottom:1px solid 
 /* chips */
 .chip{display:inline-flex;align-items:center;gap:4px;border:0;background:var(--chip);color:#374151;border-radius:99px;padding:7px 14px;font-size:14px;white-space:nowrap}
 .chip.on{background:var(--limeSoft);color:var(--limeTxt);font-weight:700}
+/* 눌러서 내려오는 선택 칸 (모집할 수준·모집 페이스는 여러 개, 내 수준은 하나) — 닫힌 모양은 <select> 그대로 */
+.msel{position:relative}
+.mspanel{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;max-height:240px;overflow-y:auto;border:1px solid #dfe3e8;border-radius:10px;background:#fff;box-shadow:0 8px 24px #0003}
+.mspanel[hidden]{display:none}
+.msbtn{display:block;width:100%;box-sizing:border-box;padding:10px 36px 10px 12px;border:1px solid #dfe3e8;border-radius:10px;font:inherit;color:inherit;text-align:left;cursor:pointer;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 13px center}
+.msbtn .mstxt{display:block;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mspanel .chip{display:flex;align-items:center;justify-content:flex-start;text-align:left;width:100%;border-radius:0;background:#fff;color:inherit;font:inherit;font-weight:400;padding:10px 12px;border-top:0;cursor:pointer}
+.mspanel .chip:hover{background:#f1f5f9}
+.mspanel .chip.on{background:#eef2f7;color:inherit;font-weight:600}
+.mspanel .chip.on::after{content:"✓";margin-left:auto;padding-left:12px}
 .qchips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 6px;scrollbar-width:none}
 .qchips .chip{background:#fff;box-shadow:0 1px 6px #0002;padding:8px 14px}
 .qchips .chip.on{box-shadow:0 0 0 2px var(--green) inset}
@@ -226,6 +236,7 @@ footer{color:#9ca3af;font-size:12px;text-align:center;padding:40px 0 30px}
  .toast{bottom:calc(var(--navh) + 24px + env(safe-area-inset-bottom,0px))}
  /* 터치하기 쉬운 크기 + iOS 자동 확대 방지(글자 16px) */
  input,select,textarea{font-size:16px;padding:12px 13px}
+ .msbtn{font-size:16px;padding:12px 36px 12px 13px}
  .chip{padding:9px 15px}.row{padding:12px 0}.big{padding:15px}.pri,.ghost,.sm{min-height:42px}
  .mrow{padding:16px 10px}.ib{padding:9px}
  .banner{height:150px;border-radius:16px;margin:8px 0 16px}
@@ -266,8 +277,26 @@ const FREE={'러닝':{icon:'🏃',metric:'페이스',mine:'내 페이스',ask:'�
  '볼링':{icon:'🎳',metric:'에버리지',mine:'내 에버리지',ask:'내 에버리지',ph:'예) 150',want:'모집하는 사람의 실력 · 에버리지',wantPh:'예) 에버리지 120~150, 초보도 환영'}};
 // 러닝 페이스(1km당): 3분 00초부터 30초 간격으로 고른다 (저장 값은 '6분 30초/km' 형태의 글)
 const PACE_OPTS=[];for(let t=180;t<=600;t+=30)PACE_OPTS.push(`${t/60|0}분 ${String(t%60).padStart(2,'0')}초/km`);
-const paceSel=(id,cur)=>{const o=PACE_OPTS.slice();if(cur&&!o.includes(cur))o.push(cur);return `<select id="${id}"><option value="">선택 안 함</option>${o.map(v=>`<option${v===cur?' selected':''}>${esc(v)}</option>`).join('')}</select>`};
+const paceBox=(id,cur,opts)=>{const o=(opts||PACE_OPTS).slice();if(cur&&!o.includes(cur))o.push(cur);   // 내 페이스: 하나만 고르는 선택 칸 (고른 값은 숨은 입력칸 #id 에 담는다)
+  return `<div class="msel"><button type="button" class="msbtn"><span class="mstxt">${esc(cur||'선택 안 함')}</span></button><div class="mspanel" id="${id}c" hidden><button type="button" class="chip pp${cur?'':' on'}" data-v="">선택 안 함</button>${o.map(v=>`<button type="button" class="chip pp${v===cur?' on':''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div><input type="hidden" id="${id}" value="${esc(cur||'')}">`};
+// 눌러서 내려오는 선택 칸의 열고 닫기·요약 글 (작성 창과 참가 신청 창이 함께 쓴다). 요약을 다시 그리는 함수를 돌려준다
+function msInit(d){
+  const sync=()=>d.querySelectorAll('.msel').forEach(w=>{const pn=w.querySelector('.mspanel'),on=[...pn.querySelectorAll('.chip.on')].filter(b=>!b.classList.contains('any'));
+    w.querySelector('.msbtn .mstxt').textContent=pn.id==='wantc'?(wantText(on.map(b=>+b.dataset.v))||'아무나'):pn.id==='avgwantc'?(avgWantText(on.map(b=>+b.dataset.v))||'아무나'):on.length?on.map(b=>b.textContent).join(', '):'아무나'});
+  d.addEventListener('mousedown',e=>{if(e.target.closest('.msbtn'))e.preventDefault()});   // 기본 목록 대신 우리 목록을 쓴다
+  d.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('.msbtn')&&[' ','Enter','ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();e.target.click()}});
+  d.addEventListener('click',e=>{const b=e.target.closest('.msbtn');   // 칸을 누르면 목록이 뜨고, 바깥을 누르면 접힌다
+    if(b){const pn=b.parentNode.querySelector('.mspanel'),was=pn.hidden;d.querySelectorAll('.mspanel').forEach(x=>x.hidden=true);pn.hidden=!was}
+    else if(!e.target.closest('.mspanel'))d.querySelectorAll('.mspanel').forEach(x=>x.hidden=true);
+    const pp=e.target.closest('.pp');if(pp){const pn=pp.parentNode;pn.querySelectorAll('.pp').forEach(x=>x.classList.toggle('on',x===pp));d.querySelector('#'+pn.id.slice(0,-1)).value=pp.dataset.v;pn.hidden=true}   // 내 페이스: 하나 고르면 닫힌다
+    sync()});
+  return sync}
 // 러닝 모집 페이스: 3분~10분을 1분 간격 칩으로 여러 개 고른다. 저장은 글로: [5,6,7] → '5~7분/km', [4,6] → '4분, 6분/km'
+const AVG_OPTS=Array.from({length:30},(_,i)=>String((i+1)*10));   // 볼링 에버리지: 10~300점, 10점 단위
+const avgWantText=list=>{const a=[...new Set(list)].sort((x,y)=>x-y);if(!a.length)return '';const g=[];for(const n of a){const l=g[g.length-1];if(l&&n===l[1]+10)l[1]=n;else g.push([n,n])}return '에버리지 '+g.map(([x,y])=>x===y?`${x}`:`${x}~${y}`).join(', ')};
+const avgParse=t=>{const m=/^에버리지 (\d+(?:~\d+)?(?:, \d+(?:~\d+)?)*)$/.exec(t||'');if(!m)return null;const out=[];for(const part of m[1].split(', ')){const [x,y]=part.split('~').map(Number);for(let n=x;n<=(y||x);n+=10)out.push(n)}return out};
+const pickSet=(d,id,v)=>{const pn=d.querySelector('#'+id+'c');if(v&&![...pn.querySelectorAll('.pp')].some(x=>x.dataset.v===v)){const b=document.createElement('button');b.type='button';b.className='chip pp';b.dataset.v=v;b.textContent=v;pn.appendChild(b)}   // 예전에 자유롭게 적은 값도 목록에 넣어 유지
+  pn.querySelectorAll('.pp').forEach(x=>x.classList.toggle('on',x.dataset.v===v));d.querySelector('#'+id).value=v};
 const WANT_MIN=[3,4,5,6,7,8,9,10];
 const wantText=list=>{const a=[...new Set(list)].sort((x,y)=>x-y);if(!a.length)return '';const g=[];for(const n of a){const l=g[g.length-1];if(l&&n===l[1]+1)l[1]=n;else g.push([n,n])}return g.map(([x,y])=>x===y?`${x}분`:`${x}~${y}분`).join(', ')+'/km'};
 const wantParse=t=>{const m=/^(\d+(?:~\d+)?분(?:, \d+(?:~\d+)?분)*)\/km$/.exec(t||'');if(!m)return null;const out=[];for(const part of m[1].split(', ')){const [x,y]=part.replace(/분/g,'').split('~').map(Number);for(let n=x;n<=(y||x);n++)out.push(n)}return out};
@@ -575,10 +604,10 @@ async function renderDetail(id){
 const LV_HINT={'선수 출신':'해당 종목 선수(엘리트) 경험이 있어요','숙련자':'오래 해서 실력에 자신 있어요','중급자':'규칙을 알고 꾸준히 해요','초급자':'해본 적은 있어요','입문자':'이제 막 시작했어요'};
 function paceDlg(sport,cb){   // 러닝·볼링 신청: 수준 대신 내 페이스/에버리지를 적는다 (비워도 됨)
   const f=FREE[sport];
-  const d=open_(`<h3>참가 신청</h3><p class="meta">${f.icon} ${esc(sport)}은 수준 대신 <b>${esc(f.ask)}</b>를 적어 주세요. 모집자가 참고해요. (선택)</p>
-   <label>${esc(f.mine)}</label>${sport==='러닝'?paceSel('pc',''):`<input id="pc" maxlength="20" placeholder="${esc(f.ph)}">`}<div class="err" id="err"></div>
+  const d=open_(`<h3>참가 신청</h3><p class="meta">${f.icon} ${esc(sport)}은 수준 대신 <b>${esc(f.ask)}</b>를 골라 주세요. 모집자가 참고해요. (선택)</p>
+   <label>${esc(f.mine)}</label>${paceBox('pc','',sport==='러닝'?PACE_OPTS:AVG_OPTS)}<div class="err" id="err"></div>
    <div class="frow" style="margin-top:14px"><button class="ghost" id="c">취소</button><button class="pri" id="ok">신청하기</button></div>`);
-  d.querySelector('#c').onclick=close_;d.querySelector('#pc').focus();
+  d.querySelector('#c').onclick=close_;msInit(d);
   d.querySelector('#ok').onclick=async()=>{try{await cb(d.querySelector('#pc').value);close_()}catch(e){d.querySelector('#err').textContent=e.message}};
 }
 function levelDlg(sport,title,okText,cb,allow){allow=allow&&allow.length?allow:null;
@@ -602,34 +631,40 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
   <div class="frow"><div><label>종목</label><select id="sport">${META.sports.map(s=>`<option ${s===F.sport?'selected':''}>${s}</option>`).join('')}</select></div>
   <div></div></div>
   <div id="lvblock"><label>모집할 수준 <span class="meta">(여러 개 선택할 수 있어요)</span></label>
-  <div class="chips" id="lvc"><button type="button" class="chip lvp any on" data-v="누구나">아무나</button>${META.levels.slice().reverse().map(l=>`<button type="button" class="chip lvp" data-v="${l}">${l}</button>`).join('')}</div>
-  <label>내 수준 (선택한 종목 기준)</label><select id="hlv">${META.levels.slice().reverse().map(l=>`<option>${l}</option>`).join('')}</select></div>
-  <div id="runblock" hidden><label id="lbl-mine">내 페이스 <span class="meta">(선택)</span></label>${paceSel('pacesel','')}<input id="pace" maxlength="20" placeholder="예) 150" hidden>
-   <label id="lbl-want">모집하는 사람의 실력 · 페이스 <span class="meta">(직접 적어 주세요)</span></label><div id="wantrun"><div class="chips" id="wantc"><button type="button" class="chip wp any on" data-v="0">아무나</button>${WANT_MIN.map(m=>`<button type="button" class="chip wp" data-v="${m}">${m}분</button>`).join('')}</div></div>
-   <p class="meta" id="wantold" hidden style="margin:6px 0 0"></p>
-   <input id="want" maxlength="60" placeholder="예) 에버리지 120~150, 초보도 환영" hidden></div>
+  <div class="msel"><button type="button" class="msbtn"><span class="mstxt">아무나</span></button><div class="mspanel" id="lvc" hidden><button type="button" class="chip lvp any on" data-v="누구나">아무나</button>${META.levels.slice().reverse().map(l=>`<button type="button" class="chip lvp" data-v="${l}">${l}</button>`).join('')}</div></div>
+  <label>내 수준 (선택한 종목 기준)</label><div class="msel"><button type="button" class="msbtn"><span class="mstxt">${META.levels[META.levels.length-1]}</span></button><div class="mspanel" id="hlvc" hidden>${META.levels.slice().reverse().map((l,i)=>`<button type="button" class="chip hp${i?'':' on'}" data-v="${l}">${l}</button>`).join('')}</div></div>
+  <input type="hidden" id="hlv" value="${META.levels[META.levels.length-1]}"></div>
+  <div id="runblock" hidden><label id="lbl-mine">내 페이스 <span class="meta">(선택)</span></label>${paceBox('pacesel','')}${paceBox('avgsel','',AVG_OPTS)}
+   <label id="lbl-want">모집하는 사람의 실력 · 페이스 <span class="meta">(여러 개 선택할 수 있어요)</span></label>
+   <div id="wantrun"><div class="msel"><button type="button" class="msbtn"><span class="mstxt">아무나</span></button><div class="mspanel" id="wantc" hidden><button type="button" class="chip wp any on" data-v="0">아무나</button>${WANT_MIN.map(m=>`<button type="button" class="chip wp" data-v="${m}">${m}분/km</button>`).join('')}</div></div></div>
+   <div id="avgwant" hidden><div class="msel"><button type="button" class="msbtn"><span class="mstxt">아무나</span></button><div class="mspanel" id="avgwantc" hidden><button type="button" class="chip wp any on" data-v="0">아무나</button>${AVG_OPTS.map(m=>`<button type="button" class="chip wp" data-v="${m}">${m}점</button>`).join('')}</div></div></div>
+   <p class="meta" id="wantold" hidden style="margin:6px 0 0"></p></div>
   <label>제목 <span class="meta">(안 쓰면 자동으로 정해져요)</span></label><input id="title" maxlength="40" placeholder="예) 풋살 2명 구해요">
   <div class="frow"><div><label>날짜</label><input type="date" id="date" min="${today}" value="${today}"></div><div><label>시작</label><input type="time" id="time" value="19:00"></div><div><label>종료</label><input type="time" id="etime" value="21:00"></div></div>
-  <div class="frow"><div style="position:relative"><label>장소</label><input id="place" maxlength="40" autocomplete="off" placeholder="예) 수원대 대운동장"><div id="pl" style="display:none;position:absolute;left:0;right:auto;min-width:min(360px,84vw);top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:260px;overflow:auto"></div><div class="meta" id="plsel" style="margin-top:4px"></div><div class="meta" id="plbase" style="margin-top:2px"></div></div><div><label>모집 인원 (나 제외)</label><input type="number" id="cap" min="1" max="49" value="9"></div></div>
+  <div class="frow"><div style="position:relative"><label>장소</label><input id="place" maxlength="40" autocomplete="off" placeholder="예) 수원대 대운동장"><div id="pl" style="display:none;position:absolute;left:0;right:auto;min-width:min(360px,84vw);top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.12);max-height:260px;overflow:auto"></div><div class="meta" id="plsel" style="margin-top:4px"></div><div class="meta" id="plbase" style="margin-top:2px"></div></div><div><label>모집 인원 (나 제외)</label><select id="cap">${Array.from({length:20},(_,i)=>`<option value="${i+1}"${i===8?' selected':''}>${i+1}명</option>`).join('')}</select></div></div>
   <label>하고 싶은 말 <span class="meta">(안 쓰면 기본 문구가 들어가요)</span></label><textarea id="note" rows="3" maxlength="200" placeholder="매너있고 재밌게 하고 싶습니다!"></textarea>
   <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="c">취소</button><button class="pri" id="ok">${ep?'저장':'올리기'}</button></div>`);
   d.querySelector('#c').onclick=close_;
   {const st_=d.querySelector('#time'),et_=d.querySelector('#etime');let touched=false;et_.oninput=()=>{touched=true};
    st_.oninput=()=>{if(touched||!st_.value)return;const [h,m]=st_.value.split(':').map(Number);et_.value=`${pad((h+2)%24)}:${pad(m)}`}}
-  const syncSport=()=>{const f=FREE[d.querySelector('#sport').value];d.querySelector('#lvblock').hidden=!!f;d.querySelector('#runblock').hidden=!f;{const run=d.querySelector('#sport').value==='러닝';d.querySelector('#pacesel').hidden=!run;d.querySelector('#pace').hidden=run}   // 러닝·볼링은 수준 대신 직접 입력
-    if(f){d.querySelector('#lbl-mine').innerHTML=`${f.mine} <span class="meta">(선택)</span>`;d.querySelector('#pace').placeholder=f.ph;const run_=d.querySelector('#sport').value==='러닝';d.querySelector('#lbl-want').innerHTML=`${f.want} <span class="meta">(${run_?'여러 개 선택할 수 있어요 · 1km당 분':'직접 적어 주세요'})</span>`;d.querySelector('#wantrun').hidden=!run_;d.querySelector('#want').hidden=run_;d.querySelector('#want').placeholder=f.wantPh}};
+  const syncSport=()=>{const sv=d.querySelector('#sport').value,f=FREE[sv],run=sv==='러닝',bow=sv==='볼링';d.querySelector('#lvblock').hidden=!!f;d.querySelector('#runblock').hidden=!f;   // 러닝·볼링은 수준 대신 페이스·에버리지를 고른다
+    d.querySelector('#paceselc').closest('.msel').hidden=!run;d.querySelector('#avgselc').closest('.msel').hidden=!bow;
+    if(f){d.querySelector('#lbl-mine').innerHTML=`${f.mine} <span class="meta">(선택)</span>`;d.querySelector('#lbl-want').innerHTML=`${f.want} <span class="meta">(여러 개 선택할 수 있어요 · ${run?'1km당 분':'10점 단위'})</span>`;d.querySelector('#wantrun').hidden=!run;d.querySelector('#avgwant').hidden=!bow}};
   syncSport();d.querySelector('#sport').addEventListener('input',syncSport);
   {const sp_=d.querySelector('#sport'),cp_=d.querySelector('#cap'),tt_=d.querySelector('#title');   // 제목을 비우면 올라갈 문구를 미리 보여준다
-   const ph=()=>{tt_.placeholder=`${sp_.value} ${Math.max(1,+cp_.value||1)}명 구해요 (비우면 자동)`};ph();sp_.addEventListener('input',ph);cp_.addEventListener('input',ph)}
+   const ph=()=>{tt_.placeholder=`${sp_.value} ${Math.max(1,+cp_.value||1)}명 구해요`};ph();sp_.addEventListener('input',ph);cp_.addEventListener('input',ph)}
   const lvSel=()=>[...d.querySelectorAll('.lvp.on')].map(b=>b.dataset.v);
   const lvClick=e=>{const b=e.target.closest('.chip');if(!b||!b.classList.contains('lvp'))return;
     const all=[...d.querySelectorAll('#lvc .lvp')],any=d.querySelector('#lvc .any');
     if(b===any){all.forEach(x=>x.classList.toggle('on',x===any))}                       // '아무나'를 누르면 나머지 해제
     else{b.classList.toggle('on');any.classList.remove('on');if(!all.some(x=>x!==any&&x.classList.contains('on')))any.classList.add('on')}};  // 수준을 고르면 '아무나' 해제, 다 끄면 '아무나'
   d.querySelector('#lvc').onclick=lvClick;
+  const msSync=msInit(d);
+  d.querySelector('#hlvc').onclick=e=>{const b=e.target.closest('.hp');if(!b)return;   // 내 수준: 하나만 고르면 바로 닫힌다
+    d.querySelectorAll('#hlvc .hp').forEach(x=>x.classList.toggle('on',x===b));d.querySelector('#hlv').value=b.dataset.v;d.querySelector('#hlvc').hidden=true};
   let wantTouched=false;   // 예전에 자유롭게 적은 글은 칩을 건드리기 전까지 그대로 유지
-  d.querySelector('#wantc').onclick=e=>{const b=e.target.closest('.wp');if(!b)return;wantTouched=true;
-    const all=[...d.querySelectorAll('#wantc .wp')],any=all[0];
+  for(const id of ['wantc','avgwantc'])d.querySelector('#'+id).onclick=e=>{const b=e.target.closest('.wp');if(!b)return;wantTouched=true;
+    const all=[...d.querySelectorAll('#'+id+' .wp')],any=all[0];
     if(b===any)all.forEach(x=>x.classList.toggle('on',x===any));
     else{b.classList.toggle('on');any.classList.remove('on');if(!all.some(x=>x!==any&&x.classList.contains('on')))any.classList.add('on')}};
   let PL=null,tm=0;const pi=d.querySelector('#place'),pl=d.querySelector('#pl'),ps=d.querySelector('#plsel'),pb=d.querySelector('#plbase');
@@ -644,12 +679,15 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
     const q=s=>d.querySelector(s),locked=ep.members.length>0;
     q('#sport').value=ep.sport;q('#sport').disabled=true;syncSport();
     q('#title').value=ep.title;q('#date').value=ep.date;q('#date').min=ep.date<today?ep.date:today;q('#time').value=ep.time;q('#etime').value=ep.end_time||'';
-    q('#place').value=ep.place;q('#cap').value=ep.capacity-1;q('#cap').min=Math.max(1,ep.members.length);q('#note').value=ep.note==='매너있고 재밌게 하고 싶습니다!'?'':ep.note;
+    q('#place').value=ep.place;{const cs=q('#cap'),n=ep.capacity-1;if(![...cs.options].some(o=>+o.value===n))cs.add(new Option(n+'명',n));cs.value=n;[...cs.options].forEach(o=>{o.disabled=+o.value<Math.max(1,ep.members.length)})}   // 20명을 넘는 예전 글도 그대로 열리고, 이미 신청한 인원보다 적게는 못 고른다
+    q('#note').value=ep.note==='매너있고 재밌게 하고 싶습니다!'?'':ep.note;
     PL=ep.place_addr?{addr:ep.place_addr,x:ep.place_x,y:ep.place_y,name:ep.place}:null;if(PL)q('#plsel').textContent='✔ '+PL.addr;
-    if(FREE[ep.sport]){q('#pace').value=ep.host_level||'';{const ps=q('#pacesel');if(ep.host_level&&![...ps.options].some(o=>o.value===ep.host_level))ps.add(new Option(ep.host_level,ep.host_level));ps.value=ep.host_level||''}q('#want').value=ep.want||'';if(ep.sport==='러닝'&&ep.want){const w=wantParse(ep.want);if(w){d.querySelectorAll('#wantc .wp').forEach(b=>b.classList.toggle('on',w.includes(+b.dataset.v)))}else{const o=q('#wantold');o.hidden=false;o.textContent='기존 내용: “'+ep.want+'” — 위에서 고르면 바뀌고, 건드리지 않으면 그대로 유지돼요'}}}
-    else{q('#hlv').value=ep.host_level;const on=ep.levels&&ep.levels.length?ep.levels:['누구나'];
+    if(FREE[ep.sport]){const run=ep.sport==='러닝';pickSet(d,run?'pacesel':'avgsel',ep.host_level||'');
+      if(ep.want){const w=run?wantParse(ep.want):avgParse(ep.want);if(w){d.querySelectorAll(run?'#wantc .wp':'#avgwantc .wp').forEach(b=>b.classList.toggle('on',w.includes(+b.dataset.v)))}else{const o=q('#wantold');o.hidden=false;o.textContent='기존 내용: “'+ep.want+'” — 위에서 고르면 바뀌고, 건드리지 않으면 그대로 유지돼요'}}}
+    else{q('#hlv').value=ep.host_level;d.querySelectorAll('#hlvc .hp').forEach(x=>x.classList.toggle('on',x.dataset.v===ep.host_level));const on=ep.levels&&ep.levels.length?ep.levels:['누구나'];
       d.querySelectorAll('#lvc .lvp').forEach(b=>b.classList.toggle('on',on.includes(b.dataset.v)));
-      if(locked){q('#lvc').style.pointerEvents='none';q('#lvc').style.opacity='.5';q('#lvc').insertAdjacentHTML('afterend','<div class="meta">신청자가 있어서 모집 수준은 바꿀 수 없어요</div>')}}
+      if(locked){const w_=q('#lvc').closest('.msel');w_.style.pointerEvents='none';w_.style.opacity='.5';w_.insertAdjacentHTML('afterend','<div class="meta">신청자가 있어서 모집 수준은 바꿀 수 없어요</div>')}}
+    msSync();   // 불러온 선택값을 칸의 글자에 반영
   }
   pi.oninput=()=>{PL=null;ps.textContent='';clearTimeout(tm);const q=pi.value.trim();if(q.length<2){pl.style.display='none';return}
     tm=setTimeout(async()=>{try{const r=await api('places?q='+encodeURIComponent(q)+(POS?`&x=${POS.x.toFixed(5)}&y=${POS.y.toFixed(5)}`:''));
@@ -660,7 +698,7 @@ function postDlg(ep){   // ep 가 있으면 수정 모드 (모집자 본인, 시
   pl.onmousedown=e=>{const r=e.target.closest('[data-i]');if(!r)return;e.preventDefault();PL=pl._items[+r.dataset.i];pi.value=PL.name.slice(0,40);ps.textContent='✔ '+PL.addr;pl.style.display='none'};
   pi.onblur=()=>setTimeout(()=>pl.style.display='none',150);
   d.querySelector('#ok').onclick=async()=>{try{
-    const r=await api(ep?'posts/'+ep.id:'posts',ep?'PUT':'POST',{place_addr:PL?PL.addr:'',place_x:PL?PL.x:'',place_y:PL?PL.y:'',sport:$('#sport').value,level:lvSel().join(',')||'누구나',host_level:FREE[$('#sport').value]?'':$('#hlv').value,pace:($('#sport').value==='러닝'?$('#pacesel').value:$('#pace').value),want:($('#sport').value==='러닝'?(ep&&!$('#wantold').hidden&&!wantTouched?ep.want:wantText([...d.querySelectorAll('#wantc .wp.on')].map(b=>+b.dataset.v).filter(Boolean))):$('#want').value),title:$('#title').value,date:$('#date').value,time:$('#time').value,end_time:$('#etime').value,place:$('#place').value,capacity:(+$('#cap').value||0)+1,note:$('#note').value});
+    const r=await api(ep?'posts/'+ep.id:'posts',ep?'PUT':'POST',{place_addr:PL?PL.addr:'',place_x:PL?PL.x:'',place_y:PL?PL.y:'',sport:$('#sport').value,level:lvSel().join(',')||'누구나',host_level:FREE[$('#sport').value]?'':$('#hlv').value,pace:($('#sport').value==='러닝'?$('#pacesel').value:$('#avgsel').value),want:(()=>{const sv=$('#sport').value;if(!FREE[sv])return '';if(ep&&!$('#wantold').hidden&&!wantTouched)return ep.want;const on=[...d.querySelectorAll(sv==='러닝'?'#wantc .wp.on':'#avgwantc .wp.on')].map(b=>+b.dataset.v).filter(Boolean);return sv==='러닝'?wantText(on):avgWantText(on)})(),title:$('#title').value,date:$('#date').value,time:$('#time').value,end_time:$('#etime').value,place:$('#place').value,capacity:(+$('#cap').value||0)+1,note:$('#note').value});
     close_();if(ep){toast('수정했어요');if(location.hash==='#/post/'+ep.id)renderDetail(ep.id);else location.hash='#/post/'+ep.id}else{location.hash='#/post/'+r.id;setTimeout(askPush,900)}}catch(e){d.querySelector('#err').textContent=e.message}};
 }
 
