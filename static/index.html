@@ -895,7 +895,7 @@ setInterval(()=>{if(ME&&!document.hidden)pollUnread()},20000);
 function memberRow(p,m){
   const n=(p.noshow||{})[m.id]||{},self=ME&&ME.id===m.id;
   return `<div class="mem"><a href="#/user/${m.id}" class="av">${esc(m.nickname.slice(0,1))}</a><a class="n" href="#/user/${m.id}">${m.host?'👑 ':''}${esc(m.nickname)}</a>
-   ${FREE[p.sport]?`<span class="chip" style="padding:2px 9px;font-size:12px" title="본인이 입력한 실력">${esc(metricTxt(p.sport,m.level))}</span>`:(m.level?`<span class="chip" style="padding:2px 9px;font-size:12px;background:#e8eef6;color:#1e3a5f;font-weight:700" title="본인이 설정한 수준">수준 ${esc(m.level)}</span>`:'')}${lvBadge(m.host?p.host_lv:m.lv,p.sport)}${n.applied?'<span class="bdg">노쇼 기록됨</span>':n.reports?`<span class="bdg gray">신고 ${n.reports}건</span>`:''}<span style="flex:1"></span>
+   ${FREE[p.sport]?`<span class="chip" style="padding:2px 9px;font-size:12px" title="본인이 입력한 실력">${esc(metricTxt(p.sport,m.level))}</span>`:(m.level?`<span class="chip" style="padding:2px 9px;font-size:12px;background:#e8eef6;color:#1e3a5f;font-weight:700" title="본인이 설정한 수준">수준 ${esc(m.level)}</span>`:'')}${n.applied?'<span class="bdg">노쇼 기록됨</span>':n.reports?`<span class="bdg gray">신고 ${n.reports}건</span>`:''}<span style="flex:1"></span>
    ${ME&&!self?(m.friend==='friends'?'<span class="bdg gray">👥 친구</span>':m.friend==='sent'?'<span class="bdg gray">요청 보냄</span>':m.friend==='received'?`<button class="sm pri" data-fr="${m.id}">🤝 친구 수락</button>`:p.ended&&!n.applied?`<button class="sm" data-fr="${m.id}">➕ 친구 추가</button>`:''):''}
    ${ME&&!self?`<a class="sm" href="#/dm/${m.id}">💬 쪽지</a>`:''}
    ${p.can_report&&!self?(n.mine?`<button class="sm" data-unrep="${m.id}">신고 취소</button>`:n.applied?'':`<button class="sm" data-rep="${m.id}">🚨 노쇼 신고</button>`):''}</div>`;
@@ -918,7 +918,6 @@ const reportHelp=p=>p.can_report?`<p class="meta" style="margin-top:10px">나오
 
 /* 프로필 카드 / 활동 카드 */
 const LVC=['#9ca3af','#65a30d','#0891b2','#7c3aed','#ea580c','#e11d48'];
-const lvBadge=(l,sp)=>l?`<span class="chip" style="padding:2px 9px;font-size:12px;background:${LVC[l.lv]}18;color:${LVC[l.lv]};font-weight:700" title="${esc(sp||'')} 참여 ${l.count}회">${l.lv?`Lv.${l.lv} ${esc(sp||'')} ${l.title}`:'🔰 첫 참여'}</span>`:'';
 const sportsLine=u=>(u.sports||[]).map(x=>`${EMO[x]||''} ${esc(x)}`).join(' · ')||'주로 하는 운동을 설정해 보세요';
 function profileCard(u,self){const st=u.stats,cd=st.card||{},cardTxt=cd.hidden?'비공개':cd.card==='red'?'🟥 레드':cd.card==='yellow'?'🟨 옐로':'없음';
   return `<div class="pcard">${self?'<button class="pgear" data-act="edit" title="프로필 편집">⚙</button>':''}<div class="pav">${esc(u.nickname.slice(0,1))}</div>

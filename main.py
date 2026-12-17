@@ -354,13 +354,9 @@ def post_out(c, r, uid=None, full=False):
            "members": [{"id": m["id"], "nickname": m["nickname"], "level": m["level"]}
                        for m in members],
            "praised": []}
-    if full:  # 상세 화면: 이 종목 활동 레벨 + 출석 체크·매너 투표 정보
-        cnt = social.played_in_sport(c, [r["host_id"], *[m["id"] for m in members]], r["sport"])
-        lv = lambda u: social.level_of(cnt.get(u, 0))
-        out["host_lv"] = lv(r["host_id"])
+    if full:  # 상세 화면: 친구 상태 + 노쇼 신고 정보 (활동 레벨은 프로필에서만 보여 준다)
         out["host_friend"] = social.friend_state(c, uid, r["host_id"])
         for o in out["members"]:
-            o["lv"] = lv(o["id"])
             o["friend"] = social.friend_state(c, uid, o["id"])
         out.update(social.post_extras(c, r, uid, [m["id"] for m in members]))
     return out

@@ -283,28 +283,6 @@ def played_by_sport(c, uid):
     return out
 
 
-def played_in_sport(c, uids, sport):
-    """여러 사람의 '이 종목' 끝난 참여 횟수를 쿼리 2번으로 센다 (모집 상세에서 사람마다 전체 글을 훑지 않게)."""
-    uids = list({int(u) for u in uids})
-    if not uids:
-        return {}
-    q = ",".join("?" * len(uids))
-    now = datetime.now()
-    rows = c.execute(f"SELECT p.*, p.host_id AS uid FROM posts p WHERE p.sport=? AND p.host_id IN ({q}) "
-                     f"UNION ALL SELECT p.*, j.user_id AS uid FROM posts p JOIN joins j ON j.post_id=p.id WHERE p.sport=? AND j.user_id IN ({q})",
-                     (sport, *uids, sport, *uids)).fetchall()
-    absent = {(r[0], r[1]) for r in c.execute(f"SELECT user_id,post_id FROM manner_log WHERE kind='noshow' AND user_id IN ({q})", uids)}
-    out = {u: 0 for u in uids}
-    seen = set()
-    for p in rows:
-        k = (p["uid"], p["id"])
-        if k in seen or k in absent or (end_of(p) or now + timedelta(days=1)) > now:
-            continue
-        seen.add(k)
-        out[p["uid"]] += 1
-    return out
-
-
 def sport_levels(c, uid):
     cnt = played_by_sport(c, uid)
     return [dict(level_of(n), sport=sp) for sp, n in sorted(cnt.items(), key=lambda x: -x[1])]
