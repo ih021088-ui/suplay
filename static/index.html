@@ -598,11 +598,11 @@ async function renderDetail(id){
   <div class="dhero g-${esc(p.sport)}">${EMO[p.sport]||'🏅'}<span>${esc(p.sport)}</span></div>
   <div class="dgrid"><div>
    <h1>${esc(p.title)}</h1>
-   <h2>모집 정보</h2><div class="chips"><span class="chip">${esc(p.sport)}</span><span class="chip">${esc(FREE[p.sport]?(p.want?'모집: '+p.want:'누구나 환영'):(lvLabel(p)==='아무나'?'모든 레벨':lvLabel(p)+'만 모집'))}</span><span class="chip">${p.capacity-1}명 모집</span><span class="chip">신청 ${p.count-1}명</span></div>
+   <h2>모집 정보</h2><div class="chips"><span class="chip">${esc(p.sport)}</span><span class="chip">${esc(FREE[p.sport]?(p.want?'모집: '+p.want:'누구나 환영'):(lvLabel(p)==='아무나'?'모든 수준':lvLabel(p)+'만 모집'))}</span><span class="chip">${p.capacity-1}명 모집</span><span class="chip">신청 ${p.count-1}명</span></div>
    <h2 style="font-size:14px;color:var(--sub);font-weight:400;margin-bottom:8px">모집자</h2>
    <div class="host"><a href="#/user/${p.host_id}" class="av">${esc(p.host.slice(0,1))}</a><a href="#/user/${p.host_id}">${esc(p.host)}</a>${FREE[p.sport]&&p.host_level?`<span class="chip" style="padding:2px 9px;font-size:12px">${esc(metricTxt(p.sport,p.host_level))}</span>`:''}<span style="flex:1"></span>${mine?'':'<button class="sm" id="dmhost">💬 모집자에게 쪽지</button>'}</div>
    ${p.note?`<h2>상세 설명</h2><div style="white-space:pre-wrap">${esc(p.note)}</div>`:''}
-   ${FREE[p.sport]?'':`<h2>참여자 레벨</h2><div class="avg">🏅 평균 레벨 <b>${esc(avg)}</b></div>
+   ${FREE[p.sport]?'':`<h2>참여자 수준</h2><div class="avg">🏅 평균 수준 <b>${esc(avg)}</b></div>
    <div class="dist">${LV_ASC.map((l,i)=>{const pc=Math.round(cnt[i]/people.length*100);return `<div class="col"><div class="tr"><div class="fl" style="height:${pc}%"></div></div><b>${pc}%</b>${l}</div>`}).join('')}</div>`}
    <h2>참여자 (${p.count}명)</h2>${noshowBar(p)}${people.map(m=>memberRow(p,m)).join('')}${reportHelp(p)}
    <h2>위치</h2><div style="font-weight:700">📍 ${esc(p.place)}</div>${p.place_addr?`<div class="meta">${esc(p.place_addr)}</div>`:''}
@@ -895,7 +895,7 @@ setInterval(()=>{if(ME&&!document.hidden)pollUnread()},20000);
 function memberRow(p,m){
   const n=(p.noshow||{})[m.id]||{},self=ME&&ME.id===m.id;
   return `<div class="mem"><a href="#/user/${m.id}" class="av">${esc(m.nickname.slice(0,1))}</a><a class="n" href="#/user/${m.id}">${m.host?'👑 ':''}${esc(m.nickname)}</a>
-   ${lvBadge(m.host?p.host_lv:m.lv,p.sport)}${FREE[p.sport]?`<span class="chip" style="padding:2px 9px;font-size:12px">${esc(metricTxt(p.sport,m.level))}</span>`:''}${n.applied?'<span class="bdg">노쇼 기록됨</span>':n.reports?`<span class="bdg gray">신고 ${n.reports}건</span>`:''}<span style="flex:1"></span>
+   ${FREE[p.sport]?`<span class="chip" style="padding:2px 9px;font-size:12px" title="본인이 입력한 실력">${esc(metricTxt(p.sport,m.level))}</span>`:(m.level?`<span class="chip" style="padding:2px 9px;font-size:12px;background:#e8eef6;color:#1e3a5f;font-weight:700" title="본인이 설정한 수준">수준 ${esc(m.level)}</span>`:'')}${lvBadge(m.host?p.host_lv:m.lv,p.sport)}${n.applied?'<span class="bdg">노쇼 기록됨</span>':n.reports?`<span class="bdg gray">신고 ${n.reports}건</span>`:''}<span style="flex:1"></span>
    ${ME&&!self?(m.friend==='friends'?'<span class="bdg gray">👥 친구</span>':m.friend==='sent'?'<span class="bdg gray">요청 보냄</span>':m.friend==='received'?`<button class="sm pri" data-fr="${m.id}">🤝 친구 수락</button>`:p.ended&&!n.applied?`<button class="sm" data-fr="${m.id}">➕ 친구 추가</button>`:''):''}
    ${ME&&!self?`<a class="sm" href="#/dm/${m.id}">💬 쪽지</a>`:''}
    ${p.can_report&&!self?(n.mine?`<button class="sm" data-unrep="${m.id}">신고 취소</button>`:n.applied?'':`<button class="sm" data-rep="${m.id}">🚨 노쇼 신고</button>`):''}</div>`;
