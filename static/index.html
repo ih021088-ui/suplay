@@ -376,11 +376,12 @@ function authDlg(){
   const err=m=>{const e=ab.querySelector('#err');if(e)e.textContent=m||''};
   const busy=async(btn,fn)=>{btn.disabled=true;try{await fn()}catch(e){err(e.message)}finally{btn.disabled=false}};
   const done=r=>{setMe(r.user,r.token);close_();route();};
-  const pwFields=()=>`<label>비밀번호 <span class="meta">(8자 이상, 영문·숫자·기호 중 2가지 이상 섞기)</span></label><input id="pw" type="password" autocomplete="new-password">
+  const pwFields=()=>`<label>비밀번호 <span class="meta">(8자 이상, 영문 대문자·특수기호 각 1개 이상)</span></label><input id="pw" type="password" autocomplete="new-password">
     <label>비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password">`;
   const pwCheck=()=>{const p=ab.querySelector('#pw').value;
     if(p.length<8)throw new Error('비밀번호는 8자 이상이어야 해요');
-    if([/[A-Za-z가-힣]/,/\d/,/[^A-Za-z가-힣\d]/].filter(r=>r.test(p)).length<2)throw new Error('비밀번호는 영문(한글)·숫자·기호 중 2가지 이상을 섞어 주세요');
+    if(!/[A-Z]/.test(p))throw new Error('비밀번호에 영문 대문자를 1개 이상 넣어 주세요');
+    if(!/[^A-Za-z0-9가-힣\s]/.test(p))throw new Error('비밀번호에 특수기호(! @ # $ 등)를 1개 이상 넣어 주세요');
     if(p!==ab.querySelector('#pw2').value)throw new Error('비밀번호 확인이 일치하지 않아요');return p};
   /* 1) 로그인: 메일(아이디) + 비밀번호 */
   const login=()=>{

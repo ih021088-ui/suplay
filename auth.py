@@ -230,7 +230,7 @@ COMMON_PW = {
     "iloveyou", "iloveyou1", "welcome1", "welcome123", "admin123", "admin1234", "letmein1", "monkey123", "dragon123", "football1",
     "11111111", "00000000", "12345678", "123456789", "1234567890", "12341234", "87654321", "123123123", "112233445", "1111111111",
     "aaaaaaaa", "aaaa1111", "a1234567", "a12345678", "a1b2c3d4", "test1234", "suwon1234", "suwon123", "suplay123", "suplay1234",
-    "dkssud123", "tkfkdgo1", "rlarudals", "qkrtjdgus", "dltmxm123", "kakao1234", "naver1234", "love1234", "pass1234", "pass12345",
+    "password!", "password1!", "password@1", "passw0rd!", "welcome1!", "admin123!", "qwerty123!", "qwer1234!", "abcd1234!", "p@ssw0rd1", "p@ssw0rd!", "dkssud123", "tkfkdgo1", "rlarudals", "qkrtjdgus", "dltmxm123", "kakao1234", "naver1234", "love1234", "pass1234", "pass12345",
 }
 
 
@@ -239,9 +239,10 @@ def valid_pw(pw, email=""):
         raise AuthError(400, f"비밀번호는 {PW_MIN}자 이상이어야 해요")
     if len(pw) > PW_MAX:
         raise AuthError(400, f"비밀번호는 {PW_MAX}자 이하여야 해요")
-    kinds = sum([any(ch.isalpha() for ch in pw), any(ch.isdigit() for ch in pw), any(not ch.isalnum() for ch in pw)])
-    if kinds < 2:
-        raise AuthError(400, "비밀번호는 영문(한글)·숫자·기호 중 2가지 이상을 섞어 주세요")
+    if not any("A" <= ch <= "Z" for ch in pw):
+        raise AuthError(400, "비밀번호에 영문 대문자를 1개 이상 넣어 주세요")
+    if not any(not ch.isalnum() and not ch.isspace() for ch in pw):
+        raise AuthError(400, "비밀번호에 특수기호(! @ # $ 등)를 1개 이상 넣어 주세요")
     if len(set(pw)) < 4 or pw.lower() in COMMON_PW:
         raise AuthError(400, "너무 흔한 비밀번호예요. 다른 비밀번호를 정해 주세요")
     if email and pw.lower() in (email.lower(), email.split("@")[0].lower()):
