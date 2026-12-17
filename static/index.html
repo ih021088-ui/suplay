@@ -84,6 +84,7 @@ header{background:#fff;position:sticky;top:0;z-index:20;border-bottom:1px solid 
 .s1{background:linear-gradient(110deg,#12294d,#1c4a7a)}.s2{background:linear-gradient(110deg,#166534,#22a55a)}.s3{background:linear-gradient(110deg,#365314,#6fbf2f)}
 /* layout */
 .layout{display:grid;grid-template-columns:230px 1fr;gap:36px;align-items:start}
+.layout>section,.layout>aside{min-width:0}   /* 날짜 줄이 길어도 목록 화면이 화면 폭보다 넓어지지 않게 (넓어지면 폰에서 화면이 줄어들고 작성 창이 스크롤되지 않음) */
 .filters h4{margin:18px 0 8px;font-size:14px}.filters h4:first-child{margin-top:0}
 .filters .grp{display:flex;gap:6px;flex-wrap:wrap}
 .fbtn{display:none}
@@ -197,6 +198,8 @@ input,select,textarea{width:100%;padding:10px 12px;border:1px solid #dfe3e8;bord
 .err{color:var(--red);min-height:1.2em;margin-top:8px;font-size:14px}
 dialog{border:0;border-radius:20px;padding:24px;width:min(520px,92vw);box-shadow:0 20px 60px #0006;max-height:90vh}
 dialog::backdrop{background:#0007}
+dialog{overscroll-behavior:contain}   /* 창 안에서 끝까지 스크롤해도 뒤 화면이 같이 움직이지 않게 */
+html.dlg-open,html.dlg-open body{overflow:hidden}   /* 창이 열려 있는 동안 뒤 화면 고정 */
 dialog h3{margin:0 0 4px;font-size:20px;color:var(--navy)}
 .pri{background:var(--lime);color:var(--limeTxt);border:0;border-radius:99px;padding:12px 20px;font-weight:800}
 .ghost{background:#fff;border:1px solid #dfe3e8;border-radius:99px;padding:12px 20px;font-weight:600}
@@ -206,7 +209,7 @@ dialog h3{margin:0 0 4px;font-size:20px;color:var(--navy)}
 footer{color:#9ca3af;font-size:12px;text-align:center;padding:40px 0 30px}
 @media(max-width:860px){
  .pgrid{grid-template-columns:1fr}.dmhead{top:60px}
- .layout{grid-template-columns:1fr;gap:0}
+ .layout{grid-template-columns:minmax(0,1fr);gap:0}
  .filters{display:none;background:#fafbfc;border-radius:14px;padding:14px;margin-bottom:12px}.filters.open{display:block}
  .fbtn{display:inline-flex}
  .dgrid{grid-template-columns:1fr;gap:0}.side{position:static;order:-1;margin-top:16px}
@@ -347,7 +350,23 @@ function setMe(u,tok){ME=u;if(tok!==undefined)TOK=tok||'';if(!u)TOK='';
 function renderWho(){const w=$('#who');
   if(ME){w.className='avb';w.textContent=ME.nickname.slice(0,1);w.title=ME.nickname+' · 내 프로필';w.onclick=()=>{location.hash='#/me'}}
   else{w.className='me';w.textContent='로그인';w.title='';w.onclick=()=>authDlg()}}
-function open_(h){const d=$('#dlg');d.innerHTML=h;d.showModal();return d}
+function open_(h){const d=$('#dlg');d.innerHTML=h;d.style.transform='';d.style.transition='';d.style.animation='';document.documentElement.classList.add('dlg-open');d.showModal();sheetDrag(d);return d}
+/* 폰의 바텀시트: 위쪽 손잡이(─)나 맨 위에서 아래로 끌면 시트가 따라 내려가고, 충분히 내리면 닫힌다 */
+function sheetDrag(d){
+  if(d._drag)return;d._drag=1;
+  d.addEventListener('close',()=>document.documentElement.classList.remove('dlg-open'));
+  const mobile=()=>matchMedia('(max-width:700px)').matches;
+  let y0=0,dy=0,t0=0,cand=false,handle=false,on=false;
+  d.addEventListener('touchstart',e=>{if(!mobile()||e.touches.length!==1){cand=false;return}
+    const t=e.touches[0];y0=t.clientY;dy=0;t0=Date.now();on=false;handle=t.clientY-d.getBoundingClientRect().top<46;cand=handle||d.scrollTop<=0},{passive:true});
+  d.addEventListener('touchmove',e=>{if(!cand)return;const ddy=e.touches[0].clientY-y0;
+    if(!on){if(ddy>6&&(handle||d.scrollTop<=0)){on=true;d.style.animation='none';d.style.transition='none'}else if(ddy<-6){cand=false;return}else return}
+    dy=Math.max(0,ddy);d.style.transform=`translateY(${dy}px)`;e.preventDefault()},{passive:false});
+  const end=()=>{if(!on){cand=false;return}on=false;cand=false;const v=dy/Math.max(1,Date.now()-t0);d.style.transition='transform .2s ease-out';
+    if(dy>110||v>0.8){d.style.transform='translateY(100%)';setTimeout(()=>{d.close();d.style.transform='';d.style.transition='';d.style.animation=''},200)}
+    else{d.style.transform='';setTimeout(()=>{d.style.transition='';d.style.animation=''},220)}};
+  d.addEventListener('touchend',end);d.addEventListener('touchcancel',end);
+}
 function close_(){$('#dlg').close()}
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
 function needLogin(){if(!ME){authDlg();return true}return false}
