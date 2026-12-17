@@ -285,6 +285,7 @@ footer{color:#9ca3af;font-size:12px;text-align:center;padding:40px 0 30px}
   <a href="#/me" data-m="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.600-7 8-7s8 3 8 7"/></svg>내 정보</a>
 </nav>
 <dialog id="dlg"></dialog>
+<dialog id="cdlg"></dialog>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -354,7 +355,7 @@ function open_(h){const d=$('#dlg');d.innerHTML=h;d.style.transform='';d.style.t
 /* 폰의 바텀시트: 위쪽 손잡이(─)나 맨 위에서 아래로 끌면 시트가 따라 내려가고, 충분히 내리면 닫힌다 */
 function sheetDrag(d){
   if(d._drag)return;d._drag=1;
-  d.addEventListener('close',()=>document.documentElement.classList.remove('dlg-open'));
+  d.addEventListener('close',()=>{if(!$('#dlg').open&&!$('#cdlg').open)document.documentElement.classList.remove('dlg-open')});
   const mobile=()=>matchMedia('(max-width:700px)').matches;
   let y0=0,dy=0,t0=0,cand=false,handle=false,on=false;
   d.addEventListener('touchstart',e=>{if(!mobile()||e.touches.length!==1){cand=false;return}
@@ -368,6 +369,18 @@ function sheetDrag(d){
   d.addEventListener('touchend',end);d.addEventListener('touchcancel',end);
 }
 function close_(){$('#dlg').close()}
+/* 별도 확인 창: '정말 ~할까요?' — 버튼 글자를 바꾸는 대신 새 창을 띄워 취소/확인을 고르게 한다 (다른 창 위에도 겹쳐서 뜬다) */
+function confirmDlg(title,body,okLabel='확인',danger=true){
+  return new Promise(res=>{
+    const d=$('#cdlg');d.style.transform='';d.style.transition='';d.style.animation='';
+    d.innerHTML=`<h3>${title}</h3><p style="margin:10px 0 18px;font-size:15px;line-height:1.65;color:#374151">${body}</p>
+     <div class="frow"><button class="ghost" id="cno" type="button">취소</button><button class="pri" id="cok" type="button"${danger?' style="background:#e11d48;color:#fff"':''}>${okLabel}</button></div>`;
+    document.documentElement.classList.add('dlg-open');d.showModal();sheetDrag(d);
+    let done=false;const fin=v=>{if(done)return;done=true;d.close();res(v)};
+    d.querySelector('#cno').onclick=()=>fin(false);d.querySelector('#cok').onclick=()=>fin(true);
+    d.addEventListener('close',()=>{if(!done){done=true;res(false)}},{once:true});
+  });
+}
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
 function needLogin(){if(!ME){authDlg();return true}return false}
 const remain=p=>p.capacity-p.count;
@@ -624,12 +637,12 @@ async function renderDetail(id){
       if(t.dataset.fav){e.stopPropagation();return toggleFav(+t.dataset.fav)}
       if(t.id==='join'){if(needLogin())return;if(FREE[p.sport]){paceDlg(p.sport,async pc=>{await api(`posts/${id}/join`,'POST',{level:pc});toast('신청했어요!');renderDetail(id);setTimeout(askPush,700)});return}levelDlg(p.sport,'참가 신청','신청하기',async lv=>{await api(`posts/${id}/join`,'POST',{level:lv});toast('신청했어요!');renderDetail(id);setTimeout(askPush,700)},p.levels);return}
       else if(t.id==='leave'){const late=(new Date(p.date+'T'+p.time+':00+09:00')-Date.now())<=3*3600e3;
-        if(late&&t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='시작이 임박한 취소는 모집자에게 큰 불편이 돼요. 정말 취소할까요? (한 번 더 누르면 취소)';return}
+        if(late&&!await confirmDlg('시작이 임박했어요','시작이 임박한 취소는 모집자에게 큰 불편이 돼요.<br>정말 신청을 취소할까요?','신청 취소'))return;
         await api(`posts/${id}/join`,'DELETE');renderDetail(id)}
-      else if(t.id==='del'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제할까요? (한 번 더)';return}await api(`posts/${id}`,'DELETE');location.hash='#/'}
+      else if(t.id==='del'){if(!await confirmDlg('모집글을 삭제할까요?','삭제하면 되돌릴 수 없고,<br>신청한 사람들에게 취소 알림이 가요.','삭제하기'))return;await api(`posts/${id}`,'DELETE');location.hash='#/'}
       else if(t.dataset.fr){const r=await api(`friends/${t.dataset.fr}`,'POST');toast(r.state==='friends'?'친구가 됐어요 🎉':'친구 요청을 보냈어요');renderDetail(id)}
       else if(t.id==='nsbtn'){nsDlg(p,id)}
-      else if(t.dataset.rep){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 신고할까요? (한 번 더)';return}
+      else if(t.dataset.rep){if(!await confirmDlg('정말 신고할까요?',`<b>${esc(t.dataset.name||'이 사람')}</b>님이 약속한 운동에 나오지 않았다고 신고해요.<br>허위 신고는 하지 말아 주세요.`,'신고하기'))return;
         const r=await api(`posts/${id}/noshow/${t.dataset.rep}`,'POST');toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 확인되면 반영돼요');renderDetail(id)}
       else if(t.dataset.unrep){await api(`posts/${id}/noshow/${t.dataset.unrep}`,'DELETE');renderDetail(id)}
       else if(t.id==='dmhost'||t.id==='dmhost2'){if(needLogin())return;try{sessionStorage.setItem('suplay_dm_post_'+p.host_id,JSON.stringify({id:p.id,title:p.title,ctx:'inquiry'}))}catch(x){}location.hash='#/dm/'+p.host_id}
@@ -770,7 +783,7 @@ async function renderComm(){
     const so=e.target.closest('[data-sort]');if(so){COMMSORT=so.dataset.sort;return renderComm()}
     const lk=e.target.closest('[data-like]');if(lk){e.stopPropagation();return toggleLike(+lk.dataset.like,lk)}
     const b=e.target.closest('[data-cdel]');if(b){e.stopPropagation();
-      if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 삭제?';return}
+      if(!await confirmDlg('글을 삭제할까요?','삭제하면 되돌릴 수 없어요.','삭제하기'))return;
       try{await api('community/'+b.dataset.cdel,'DELETE');renderComm()}catch(err){toast(err.message)}return}
     if(e.target.closest('a'))return;
     const c=e.target.closest('[data-open]');if(c)location.hash='#/comm/'+c.dataset.open};
@@ -792,8 +805,8 @@ async function renderCommPost(id){
   $('#cgo').onclick=send;$('#cm').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
   $('#main').onclick=async e=>{
     const lk=e.target.closest('[data-like]');if(lk)return toggleLike(id,lk).then(()=>{});
-    const d=e.target.closest('[data-cdel]');if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='정말 삭제?';return}try{await api('community/'+id,'DELETE');location.hash='#/comm'}catch(x){toast(x.message)}return}
-    const m=e.target.closest('[data-mdel]');if(m){if(m.dataset.sure!=='1'){m.dataset.sure='1';m.textContent='정말?';return}try{await api(`community/${id}/comments/${m.dataset.mdel}`,'DELETE');renderCommPost(id)}catch(x){toast(x.message)}}};
+    const d=e.target.closest('[data-cdel]');if(d){if(!await confirmDlg('글을 삭제할까요?','삭제하면 되돌릴 수 없어요.','삭제하기'))return;try{await api('community/'+id,'DELETE');location.hash='#/comm'}catch(x){toast(x.message)}return}
+    const m=e.target.closest('[data-mdel]');if(m){if(!await confirmDlg('댓글을 삭제할까요?','삭제하면 되돌릴 수 없어요.','삭제하기'))return;try{await api(`community/${id}/comments/${m.dataset.mdel}`,'DELETE');renderCommPost(id)}catch(x){toast(x.message)}}};
 }
 
 /* ---------- 웹 푸시 알림 ---------- */
@@ -898,7 +911,7 @@ function memberRow(p,m){
    ${FREE[p.sport]?`<span class="chip" style="padding:2px 9px;font-size:12px" title="본인이 입력한 실력">${esc(metricTxt(p.sport,m.level))}</span>`:(m.level?`<span class="chip" style="padding:2px 9px;font-size:12px;background:#e8eef6;color:#1e3a5f;font-weight:700" title="본인이 설정한 수준">수준 ${esc(m.level)}</span>`:'')}${n.applied?'<span class="bdg">노쇼 기록됨</span>':n.reports?`<span class="bdg gray">신고 ${n.reports}건</span>`:''}<span style="flex:1"></span>
    ${ME&&!self?(m.friend==='friends'?'<span class="bdg gray">👥 친구</span>':m.friend==='sent'?'<span class="bdg gray">요청 보냄</span>':m.friend==='received'?`<button class="sm pri" data-fr="${m.id}">🤝 친구 수락</button>`:p.ended&&!n.applied?`<button class="sm" data-fr="${m.id}">➕ 친구 추가</button>`:''):''}
    ${ME&&!self?`<a class="sm" href="#/dm/${m.id}">💬 쪽지</a>`:''}
-   ${p.can_report&&!self?(n.mine?`<button class="sm" data-unrep="${m.id}">신고 취소</button>`:n.applied?'':`<button class="sm" data-rep="${m.id}">🚨 노쇼 신고</button>`):''}</div>`;
+   ${p.can_report&&!self?(n.mine?`<button class="sm" data-unrep="${m.id}">신고 취소</button>`:n.applied?'':`<button class="sm" data-rep="${m.id}" data-name="${esc(m.nickname)}">🚨 노쇼 신고</button>`):''}</div>`;
 }
 /* 운동 중·후에 '누군가 오지 않았어요' 를 바로 신고하는 배너와 창 (서버는 시작 시각부터 72시간 동안 신고를 받는다) */
 const noshowBar=p=>{if(!p.can_report)return '';const live=p.started&&!p.ended;
@@ -907,11 +920,11 @@ const noshowBar=p=>{if(!p.can_report)return '';const live=p.started&&!p.ended;
 function nsDlg(p,id){
   const people=[{id:p.host_id,nickname:p.host,host:1},...p.members].filter(m=>ME&&m.id!==ME.id&&!((p.noshow||{})[m.id]||{}).applied);
   const d=open_(`<h3>누가 오지 않았나요?</h3><p class="meta">나오지 않은 사람을 골라 신고하세요. 모집자의 신고이거나 다른 참여자 과반수가 신고하면 노쇼로 기록돼요. 허위 신고는 하지 말아 주세요.</p>
-   ${people.length?people.map(m=>{const n=(p.noshow||{})[m.id]||{};return `<div class="mem"><span class="n">${m.host?'👑 ':''}${esc(m.nickname)}</span><span style="flex:1"></span>${n.mine?'<span class="bdg gray">신고함</span>':`<button class="sm" data-ns="${m.id}">🚨 이 사람이 안 왔어요</button>`}</div>`}).join(''):'<p class="meta">신고할 수 있는 참여자가 없어요.</p>'}
+   ${people.length?people.map(m=>{const n=(p.noshow||{})[m.id]||{};return `<div class="mem"><span class="n">${m.host?'👑 ':''}${esc(m.nickname)}</span><span style="flex:1"></span>${n.mine?'<span class="bdg gray">신고함</span>':`<button class="sm" data-ns="${m.id}" data-name="${esc(m.nickname)}">🚨 이 사람이 안 왔어요</button>`}</div>`}).join(''):'<p class="meta">신고할 수 있는 참여자가 없어요.</p>'}
    <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="c">닫기</button></div>`);
   d.querySelector('#c').onclick=close_;
   d.onclick=async e=>{const b=e.target.closest('[data-ns]');if(!b)return;
-    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 신고할까요? (한 번 더)';return}
+    if(!await confirmDlg('정말 신고할까요?',`<b>${esc(b.dataset.name||'이 사람')}</b>님이 약속한 운동에 나오지 않았다고 신고해요.<br>허위 신고는 하지 말아 주세요.`,'신고하기'))return;
     try{const r=await api(`posts/${id}/noshow/${b.dataset.ns}`,'POST');close_();toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 확인되면 반영돼요');renderDetail(id)}catch(x){d.querySelector('#err').textContent=x.message}};
 }
 const reportHelp=p=>p.can_report?`<p class="meta" style="margin-top:10px">나오지 않은 참여자는 🚨 노쇼 신고를 할 수 있어요. 신고가 확인되면 노쇼 카드(1회 🟨 옐로=경고, 2회부터 🟥 레드=이용 제한)가 기록돼요. 허위 신고는 하지 말아 주세요.</p>`:'';
@@ -950,9 +963,8 @@ const friendBtn=u=>{if(u.blocked)return '';const s=u.friend||'none',[i,l]=FR_LAB
 async function friendAct(id,state){
   if(state==='none'){const r=await api(`friends/${id}`,'POST');toast(r.state==='friends'?'친구가 됐어요 🎉':'친구 요청을 보냈어요');return r}
   if(state==='received'){await api(`friends/${id}/accept`,'POST');toast('친구가 됐어요 🎉');return}
-  if(state==='friends'&&!confirm_('친구를 끊을까요?'))return;
+  if(state==='friends'&&!(await confirmDlg('친구를 끊을까요?','상대의 친구 목록에서도 사라져요.','친구 끊기')))return;
   await api(`friends/${id}`,'DELETE');toast(state==='sent'?'요청을 취소했어요':state==='friends'?'친구를 끊었어요':'정리했어요')}
-const confirm_=m=>{try{return window.confirm(m)}catch(e){return true}};
 async function renderFriends(){
   clearInterval(TIMER);if(needMe())return;loading();
   let d;try{d=await api('friends')}catch(e){return fail(e)}
@@ -973,7 +985,7 @@ async function renderFriends(){
     try{
       if(b.dataset.fs){const r=await api(`friends/${b.dataset.fs}`,'POST');toast(r.state==='friends'?'친구가 됐어요 🎉':'친구 요청을 보냈어요');renderFriends()}
       else if(b.dataset.fa){await api(`friends/${b.dataset.fa}/accept`,'POST');toast('친구가 됐어요 🎉');renderFriends()}
-      else if(b.dataset.fd){if(b.dataset.end&&!confirm_('친구를 끊을까요?'))return;await api(`friends/${b.dataset.fd}`,'DELETE');renderFriends()}
+      else if(b.dataset.fd){if(b.dataset.end&&!(await confirmDlg('친구를 끊을까요?','상대의 친구 목록에서도 사라져요.','친구 끊기')))return;await api(`friends/${b.dataset.fd}`,'DELETE');renderFriends()}
     }catch(x){toast(x.message)}}
 }
 async function renderUser(id){
@@ -1108,7 +1120,7 @@ async function renderNoti(){
   $('#main').onclick=async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
     if(a==='settings')notifDlg();
     else if(a==='readall'){await api('notifications/read','POST');NOTI_UNREAD=0;renderBell();renderNoti()}
-    else if(a==='clear'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 전부 삭제할까요? (한 번 더)';return}await api('notifications','DELETE');NOTI_UNREAD=0;renderBell();renderNoti()}};
+    else if(a==='clear'){if(!await confirmDlg('알림을 모두 삭제할까요?','삭제한 알림은 복구할 수 없어요.','전체 삭제'))return;await api('notifications','DELETE');NOTI_UNREAD=0;renderBell();renderNoti()}};
 }
 
 /* ---------- 라우터 ---------- */
