@@ -643,7 +643,7 @@ async function renderDetail(id){
       else if(t.dataset.fr){const r=await api(`friends/${t.dataset.fr}`,'POST');toast(r.state==='friends'?'친구가 됐어요 🎉':'친구 요청을 보냈어요');renderDetail(id)}
       else if(t.id==='nsbtn'){nsDlg(p,id)}
       else if(t.dataset.rep){if(!await confirmDlg('정말 신고할까요?',`<b>${esc(t.dataset.name||'이 사람')}</b>님이 약속한 운동에 나오지 않았다고 신고해요.<br>허위 신고는 하지 말아 주세요.`,'신고하기'))return;
-        const r=await api(`posts/${id}/noshow/${t.dataset.rep}`,'POST');toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 확인되면 반영돼요');renderDetail(id)}
+        const r=await api(`posts/${id}/noshow/${t.dataset.rep}`,'POST');toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 다른 참여자의 신고가 더 모이면 반영돼요');renderDetail(id)}
       else if(t.dataset.unrep){await api(`posts/${id}/noshow/${t.dataset.unrep}`,'DELETE');renderDetail(id)}
       else if(t.id==='dmhost'||t.id==='dmhost2'){if(needLogin())return;try{sessionStorage.setItem('suplay_dm_post_'+p.host_id,JSON.stringify({id:p.id,title:p.title,ctx:'inquiry'}))}catch(x){}location.hash='#/dm/'+p.host_id}
       else if(t.id==='late'){lateGo(p)}
@@ -916,18 +916,18 @@ function memberRow(p,m){
 /* 운동 중·후에 '누군가 오지 않았어요' 를 바로 신고하는 배너와 창 (서버는 시작 시각부터 72시간 동안 신고를 받는다) */
 const noshowBar=p=>{if(!p.can_report)return '';const live=p.started&&!p.ended;
   return `<div class="prog" style="margin:0 0 12px"><b>${live?'🚨 지금 운동 중인데 누가 안 왔나요?':'🚨 약속했는데 나오지 않은 사람이 있었나요?'}</b>
-   <div style="margin:6px 0 10px;font-size:13px;color:#4b5563">바로 신고할 수 있어요. 신고가 확인되면 노쇼 카드가 기록돼요.</div><button class="pri" id="nsbtn" style="width:100%">누군가 오지 않았어요</button></div>`};
+   <div style="margin:6px 0 10px;font-size:13px;color:#4b5563">바로 신고할 수 있어요. 2명 이상이 신고하면 노쇼 카드가 기록돼요.</div><button class="pri" id="nsbtn" style="width:100%">누군가 오지 않았어요</button></div>`};
 function nsDlg(p,id){
   const people=[{id:p.host_id,nickname:p.host,host:1},...p.members].filter(m=>ME&&m.id!==ME.id&&!((p.noshow||{})[m.id]||{}).applied);
-  const d=open_(`<h3>누가 오지 않았나요?</h3><p class="meta">나오지 않은 사람을 골라 신고하세요. 모집자의 신고이거나 다른 참여자 과반수가 신고하면 노쇼로 기록돼요. 허위 신고는 하지 말아 주세요.</p>
+  const d=open_(`<h3>누가 오지 않았나요?</h3><p class="meta">나오지 않은 사람을 골라 신고하세요. 이 매치의 참여자 2명 이상이 신고하면 노쇼로 기록돼요. 허위 신고는 하지 말아 주세요.</p>
    ${people.length?people.map(m=>{const n=(p.noshow||{})[m.id]||{};return `<div class="mem"><span class="n">${m.host?'👑 ':''}${esc(m.nickname)}</span><span style="flex:1"></span>${n.mine?'<span class="bdg gray">신고함</span>':`<button class="sm" data-ns="${m.id}" data-name="${esc(m.nickname)}">🚨 이 사람이 안 왔어요</button>`}</div>`}).join(''):'<p class="meta">신고할 수 있는 참여자가 없어요.</p>'}
    <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="c">닫기</button></div>`);
   d.querySelector('#c').onclick=close_;
   d.onclick=async e=>{const b=e.target.closest('[data-ns]');if(!b)return;
     if(!await confirmDlg('정말 신고할까요?',`<b>${esc(b.dataset.name||'이 사람')}</b>님이 약속한 운동에 나오지 않았다고 신고해요.<br>허위 신고는 하지 말아 주세요.`,'신고하기'))return;
-    try{const r=await api(`posts/${id}/noshow/${b.dataset.ns}`,'POST');close_();toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 확인되면 반영돼요');renderDetail(id)}catch(x){d.querySelector('#err').textContent=x.message}};
+    try{const r=await api(`posts/${id}/noshow/${b.dataset.ns}`,'POST');close_();toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 다른 참여자의 신고가 더 모이면 반영돼요');renderDetail(id)}catch(x){d.querySelector('#err').textContent=x.message}};
 }
-const reportHelp=p=>p.can_report?`<p class="meta" style="margin-top:10px">나오지 않은 참여자는 🚨 노쇼 신고를 할 수 있어요. 신고가 확인되면 노쇼 카드(1회 🟨 옐로=경고, 2회부터 🟥 레드=이용 제한)가 기록돼요. 허위 신고는 하지 말아 주세요.</p>`:'';
+const reportHelp=p=>p.can_report?`<p class="meta" style="margin-top:10px">나오지 않은 참여자는 🚨 노쇼 신고를 할 수 있어요. 2명 이상이 신고하면 노쇼 카드(1회 🟨 옐로=경고, 2회부터 🟥 레드=이용 제한)가 기록돼요. 허위 신고는 하지 말아 주세요.</p>`:'';
 
 /* 프로필 카드 / 활동 카드 */
 const LVC=['#9ca3af','#65a30d','#0891b2','#7c3aed','#ea580c','#e11d48'];

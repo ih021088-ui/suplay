@@ -595,28 +595,19 @@ def _members(c, pid):
     return [x[0] for x in c.execute("SELECT user_id FROM joins WHERE post_id=?", (pid,))]
 
 
-def _repeat_ok(c, pid, target, reporters):
-    """이미 노쇼 기록이 있는 사람에게 새 기록(=이용 제한이 걸리는 2번째 이후)을 남겨도 되는가.
-    이전 기록들과 이번 신고를 통틀어 서로 다른 신고자가 2명 이상이어야 한다. 첫 기록(경고만)은 그대로 통과."""
-    prior = c.execute("SELECT COUNT(*) FROM manner_log WHERE user_id=? AND kind='noshow' AND post_id!=?", (target, pid)).fetchone()[0]
-    if prior == 0:
-        return True
-    past = {r[0] for r in c.execute("SELECT from_id FROM noshow_reports WHERE target_id=? AND post_id!=? AND post_id IN "
-                                    "(SELECT post_id FROM manner_log WHERE user_id=? AND kind='noshow')", (target, pid, target))}
-    return len(past | set(reporters)) >= 2
+NOSHOW_NEED = 2   # 한 매치에서 노쇼로 기록되려면 서로 다른 참여자 이 수 이상이 신고해야 한다
 
 
 def _noshow_sync(c, p, target):
     """신고 현황으로 노쇼 기록을 맞춘다 (신고가 늘면 기록, 철회로 조건이 깨지면 취소). 새로 기록되면 True.
-    조건: 모집자가 신고했거나, 신고자가 (대상을 뺀) 다른 참여자의 과반수."""
+    조건: 그 매치에서 서로 다른 참여자(모집자 포함) NOSHOW_NEED(2)명 이상이 신고. 신고할 수 있는 사람이 그보다 적으면(참여자 2명 매치 등) 가능한 인원 전부(1명)면 된다.
+    모집자 한 명의 신고만으로는 기록되지 않는다 (한 사람이 혼자 제재하는 것 방지)."""
     pid = p["id"]
     parts = {p["host_id"], *_members(c, pid)}
     reporters = {r[0] for r in c.execute("SELECT from_id FROM noshow_reports WHERE post_id=? AND target_id=?", (pid, target))} & parts
     others = parts - {target}
-    sat = bool(reporters) and ((p["host_id"] in reporters and target != p["host_id"]) or len(reporters) * 2 > len(others))
+    sat = bool(reporters) and len(reporters) >= min(NOSHOW_NEED, len(others))
     has = bool(c.execute("SELECT 1 FROM manner_log WHERE user_id=? AND post_id=? AND kind='noshow'", (target, pid)).fetchone())
-    if sat and not has and not _repeat_ok(c, pid, target, reporters):
-        sat = False   # 이용 제한이 걸리는 2번째 이후 기록은 신고자가 2명 이상이어야 한다 (한 사람이 같은 상대를 반복 신고해 제재하는 것 방지)
     if sat and not has:
         _log(c, target, pid, "noshow")
         return True
@@ -640,7 +631,7 @@ def _report_check(c, pid, me_id, target):
 
 @router.post("/posts/{pid}/noshow/{target}")
 def report_noshow(pid: int, target: int, me_id=Depends(uid_dep)):
-    """노쇼 신고 (매칭 확정 여부와 무관). 모집자의 신고이거나 다른 참여자 과반수가 신고하면 노쇼가 기록된다(매너 점수와 별개: 1회 옐로카드=경고, 2회부터 레드카드=3·7·15·30일… 이용 제한)."""
+    """노쇼 신고 (매칭 확정 여부와 무관). 그 매치에서 서로 다른 참여자 2명 이상이 신고하면 노쇼가 기록된다(매너 점수와 별개: 1회 옐로카드=경고, 2회부터 레드카드=3·7·15·30일… 이용 제한)."""
     need(me_id)
     c = conn()
     p = _report_check(c, pid, me_id, target)
