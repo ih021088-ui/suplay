@@ -199,8 +199,7 @@ def auth_config():
 
 
 @app.post("/api/auth/request")
-def auth_request(p: EmailIn, request: Request):
-    social.limit_or_429("auth_req", social.client_ip(request), 30, 3600)   # 학교 와이파이처럼 한 주소를 여럿이 쓸 수 있어 넉넉하게
+def auth_request(p: EmailIn):
     email = auth.norm_email(p.email)
     if not email:
         raise HTTPException(400, "학교 메일(@" + ", @".join(auth.domains()) + ")만 사용할 수 있어요")
@@ -211,8 +210,7 @@ def auth_request(p: EmailIn, request: Request):
 
 
 @app.post("/api/auth/verify")
-def auth_verify(p: VerifyIn, request: Request):
-    social.limit_or_429("auth_verify", social.client_ip(request), 60, 600)
+def auth_verify(p: VerifyIn):
     email = auth.norm_email(p.email)
     if not email:
         raise HTTPException(400, "학교 메일 형식이 아니에요")
@@ -225,8 +223,7 @@ def auth_verify(p: VerifyIn, request: Request):
 
 
 @app.post("/api/auth/login")
-def auth_login(p: LoginIn, request: Request):
-    social.limit_or_429("auth_login", social.client_ip(request), 60, 600)   # 로그인은 요청마다 scrypt 를 돌려 CPU 를 많이 쓴다 → 주소별 상한
+def auth_login(p: LoginIn):
     email = auth.norm_email(p.email)
     if not email:
         raise HTTPException(400, "학교 메일 주소를 입력하세요")
@@ -247,8 +244,7 @@ def auth_login(p: LoginIn, request: Request):
 
 
 @app.post("/api/auth/password")
-def auth_password(p: PasswordIn, request: Request):
-    social.limit_or_429("auth_pw", social.client_ip(request), 30, 3600)
+def auth_password(p: PasswordIn):
     """메일 인증을 마친 기존 가입자의 비밀번호 설정/재설정. 기존 로그인은 모두 해제한다."""
     eh = _auth(auth.use_ticket, p.ticket)
     _auth(auth.valid_pw, p.password)
@@ -280,8 +276,7 @@ def nickname_check(request: Request, nick: str = ""):
 
 
 @app.post("/api/auth/signup")
-def auth_signup(p: SignupIn, request: Request):
-    social.limit_or_429("auth_signup", social.client_ip(request), 30, 3600)
+def auth_signup(p: SignupIn):
     eh = _auth(auth.use_ticket, p.ticket)
     nick = (p.nickname or "").strip()
     if not (1 <= len(nick) <= 12):
