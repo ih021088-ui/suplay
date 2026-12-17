@@ -223,9 +223,27 @@ def _b64(b):
     return base64.b64encode(b).decode()
 
 
+# 흔히 쓰는 비밀번호 (소문자 기준). 로그인 잠금이 있어도 이런 값은 며칠 안에 뚫린다.
+COMMON_PW = {
+    "password", "password1", "password12", "password123", "passw0rd", "p@ssw0rd", "p@ssword", "qwerty123", "qwertyui", "qwertyuiop",
+    "qwer1234", "asdf1234", "zxcv1234", "asdfghjk", "1q2w3e4r", "1q2w3e4r5t", "1qaz2wsx", "q1w2e3r4", "abcd1234", "abc12345", "abcdefgh",
+    "iloveyou", "iloveyou1", "welcome1", "welcome123", "admin123", "admin1234", "letmein1", "monkey123", "dragon123", "football1",
+    "11111111", "00000000", "12345678", "123456789", "1234567890", "12341234", "87654321", "123123123", "112233445", "1111111111",
+    "aaaaaaaa", "aaaa1111", "a1234567", "a12345678", "a1b2c3d4", "test1234", "suwon1234", "suwon123", "suplay123", "suplay1234",
+    "dkssud123", "tkfkdgo1", "rlarudals", "qkrtjdgus", "dltmxm123", "kakao1234", "naver1234", "love1234", "pass1234", "pass12345",
+}
+
+
 def valid_pw(pw, email=""):
-    if not isinstance(pw, str) or not (PW_MIN <= len(pw) <= PW_MAX):
+    if not isinstance(pw, str) or len(pw) < PW_MIN:
         raise AuthError(400, f"비밀번호는 {PW_MIN}자 이상이어야 해요")
+    if len(pw) > PW_MAX:
+        raise AuthError(400, f"비밀번호는 {PW_MAX}자 이하여야 해요")
+    kinds = sum([any(ch.isalpha() for ch in pw), any(ch.isdigit() for ch in pw), any(not ch.isalnum() for ch in pw)])
+    if kinds < 2:
+        raise AuthError(400, "비밀번호는 영문(한글)·숫자·기호 중 2가지 이상을 섞어 주세요")
+    if len(set(pw)) < 4 or pw.lower() in COMMON_PW:
+        raise AuthError(400, "너무 흔한 비밀번호예요. 다른 비밀번호를 정해 주세요")
     if email and pw.lower() in (email.lower(), email.split("@")[0].lower()):
         raise AuthError(400, "비밀번호를 메일 주소(학번)와 다르게 정해 주세요")
 
