@@ -15,10 +15,12 @@ from pywebpush import webpush, WebPushException
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "suplay.db")
 
-KINDS = ("confirmed", "cancelled", "reminder", "approved", "message", "manner", "vote", "community")
+KINDS = ("confirmed", "cancelled", "reminder", "approved", "message", "manner", "vote", "community", "friend")
 REMIND_MIN = 30
 # 구독 endpoint 는 사용자가 보내는 값이라, 서버가 임의 주소로 요청하지 않도록 실제 푸시 서비스 도메인만 허용한다 (SSRF 방지)
-ALLOWED_HOST_SUFFIX = (".googleapis.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+# (.googleapis.com 전체를 허용하면 누구나 만들 수 있는 *.storage.googleapis.com 같은 주소도 통과하므로 푸시 서버 주소만 정확히 허용한다)
+ALLOWED_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com")
+ALLOWED_HOST_SUFFIX = (".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
 
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="push")
 
@@ -95,10 +97,12 @@ def subject():
 def endpoint_ok(url):
     try:
         u = urllib.parse.urlparse(url)
+        port = u.port
     except ValueError:
         return False
-    return (u.scheme == "https" and len(url) <= 1000 and bool(u.hostname)
-            and any(u.hostname.endswith(s) for s in ALLOWED_HOST_SUFFIX))
+    h = (u.hostname or "").lower()
+    return (u.scheme == "https" and len(url) <= 1000 and bool(h) and port in (None, 443)
+            and (h in ALLOWED_HOSTS or any(h.endswith(s) for s in ALLOWED_HOST_SUFFIX)))
 
 
 # ---------- 구독 / 설정 ----------

@@ -85,8 +85,20 @@ def init():
       from_id INTEGER NOT NULL DEFAULT 0, delta INTEGER NOT NULL, created TEXT NOT NULL,
       UNIQUE(user_id, post_id, kind, from_id));
     CREATE INDEX IF NOT EXISTS manner_user ON manner_log(user_id);
+    CREATE TABLE IF NOT EXISTS friends(
+      from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created TEXT NOT NULL,
+      PRIMARY KEY(from_id, to_id));
+    CREATE INDEX IF NOT EXISTS friends_to ON friends(to_id, status);
     CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY);
     """)
+    try:   # DB 파일에는 비밀번호 해시·메일 해시가 있으니 본인만 읽게 한다
+        os.chmod(DB, 0o600)
+    except OSError:
+        pass
+    try:   # 닉네임 중복 방지: 대소문자·공백만 다른 닉네임도 같은 것으로 본다 (이미 겹치는 데이터가 있으면 건너뛴다)
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_nick_ci ON users(lower(replace(nickname,' ','')))")
+    except sqlite3.IntegrityError:
+        print("[social] 닉네임이 겹치는 기존 계정이 있어 중복 방지 인덱스를 만들지 못했습니다", flush=True)
     _posts_autoincrement(c)
     if "post_id" not in [r[1] for r in c.execute("PRAGMA table_info(messages)")]:
         c.execute("ALTER TABLE messages ADD COLUMN post_id INTEGER")   # 모집글 카드 쪽지: 어떤 글 때문에 보낸 쪽지인지
@@ -240,10 +252,62 @@ def post_extras(c, r, uid, member_ids):
         d["applied"] = int(t) in applied
     targets = [u for u in parts if u != uid and u not in applied]
     return {"my_votes": my_votes, "my_reasons": my_reasons, "praised": [k for k, v in my_votes.items() if v == 1],
-            "confirmed": confirmed, "started": started, "ended": ended, "noshow": reports,
+            "confirmed": confirmed, "started": started, "ended": ended,
+            "noshow": reports if involved else {},   # 누가 몇 건 신고당했는지는 그 운동의 참여자에게만 보여 준다
             "can_report": involved and report_open,
             "can_vote": involved and vote_open and uid not in applied,
             "vote_left": len([u for u in targets if u not in my_votes]) if involved and vote_open and uid not in applied else 0}
+
+
+# 종목별 활동 레벨: 끝난 운동에 참여(모집 포함)한 횟수 → 레벨·칭호. 노쇼로 기록된 운동은 세지 않는다.
+LV_STEPS = [(25, 5, "마스터"), (12, 4, "베테랑"), (6, 3, "단골"), (3, 2, "루키"), (1, 1, "새싹")]
+
+
+def level_of(n):
+    for need, lv, title in LV_STEPS:
+        if n >= need:
+            nxt = next((x[0] for x in reversed(LV_STEPS) if x[0] > n), None)
+            return {"lv": lv, "title": title, "count": n, "next": (nxt - n) if nxt else 0, "base": need, "goal": nxt or need}
+    return {"lv": 0, "title": "첫 참여", "count": n, "next": 1 - n, "base": 0, "goal": 1}
+
+
+def played_by_sport(c, uid):
+    now = datetime.now()
+    mine = c.execute("SELECT * FROM posts WHERE host_id=? OR id IN (SELECT post_id FROM joins WHERE user_id=?)", (uid, uid)).fetchall()
+    absent = {r[0] for r in c.execute("SELECT post_id FROM manner_log WHERE user_id=? AND kind='noshow'", (uid,))}
+    out = {}
+    for p in mine:
+        if p["id"] in absent or (end_of(p) or now + timedelta(days=1)) > now:
+            continue
+        out[p["sport"]] = out.get(p["sport"], 0) + 1
+    return out
+
+
+def played_in_sport(c, uids, sport):
+    """여러 사람의 '이 종목' 끝난 참여 횟수를 쿼리 2번으로 센다 (모집 상세에서 사람마다 전체 글을 훑지 않게)."""
+    uids = list({int(u) for u in uids})
+    if not uids:
+        return {}
+    q = ",".join("?" * len(uids))
+    now = datetime.now()
+    rows = c.execute(f"SELECT p.*, p.host_id AS uid FROM posts p WHERE p.sport=? AND p.host_id IN ({q}) "
+                     f"UNION ALL SELECT p.*, j.user_id AS uid FROM posts p JOIN joins j ON j.post_id=p.id WHERE p.sport=? AND j.user_id IN ({q})",
+                     (sport, *uids, sport, *uids)).fetchall()
+    absent = {(r[0], r[1]) for r in c.execute(f"SELECT user_id,post_id FROM manner_log WHERE kind='noshow' AND user_id IN ({q})", uids)}
+    out = {u: 0 for u in uids}
+    seen = set()
+    for p in rows:
+        k = (p["uid"], p["id"])
+        if k in seen or k in absent or (end_of(p) or now + timedelta(days=1)) > now:
+            continue
+        seen.add(k)
+        out[p["uid"]] += 1
+    return out
+
+
+def sport_levels(c, uid):
+    cnt = played_by_sport(c, uid)
+    return [dict(level_of(n), sport=sp) for sp, n in sorted(cnt.items(), key=lambda x: -x[1])]
 
 
 def user_stats(c, uid):
@@ -256,11 +320,234 @@ def user_stats(c, uid):
     return {"played": sum(1 for p in ended if p["id"] not in absent),
             "hosted": sum(1 for p in mine if p["host_id"] == uid),
             "upcoming": sum(1 for p in mine if (end_of(p) or now) > now),
+            "sport_lv": sport_levels(c, uid),
             "praise_received": k.get("vote_up", 0), "praise_sent": sent,
             "noshow": k.get("noshow", 0), "card": auth.noshow_cards(c, uid), "late_cancel": k.get("late_cancel", 0)}
 
 
+# ---------- 운동 기록 캘린더 ----------
+@router.get("/me/calendar")
+def my_calendar(month: str = "", me_id=Depends(uid_dep)):
+    """내가 모집·참여한 운동을 월 단위로 모아 준다 (운동 기록일지). 노쇼로 기록된 운동은 '못 감'으로 표시하고 횟수에서 뺀다."""
+    need(me_id)
+    import re
+    now = datetime.now()
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month or ""):
+        month = now.strftime("%Y-%m")
+    c = conn()
+    rows = c.execute("SELECT * FROM posts WHERE date LIKE ? AND (host_id=? OR id IN (SELECT post_id FROM joins WHERE user_id=?)) ORDER BY date, time",
+                     (month + "-%", me_id, me_id)).fetchall()
+    absent = {r[0] for r in c.execute("SELECT post_id FROM manner_log WHERE user_id=? AND kind='noshow'", (me_id,))}
+    days, by_sport, done, hosted = {}, {}, 0, 0
+    active = set()
+    for p in rows:
+        en = end_of(p)
+        ended = bool(en and en <= now)
+        state = "noshow" if p["id"] in absent else ("done" if ended else "upcoming")
+        role = "host" if p["host_id"] == me_id else "join"
+        days.setdefault(p["date"], []).append({"id": p["id"], "sport": p["sport"], "title": p["title"], "time": p["time"],
+                                              "end_time": en.strftime("%H:%M") if en else "", "place": p["place"], "role": role, "state": state})
+        if state == "done":
+            done += 1
+            active.add(p["date"])
+            by_sport[p["sport"]] = by_sport.get(p["sport"], 0) + 1
+            hosted += role == "host"
+    c.close()
+    top = sorted(by_sport.items(), key=lambda x: -x[1])
+    return {"month": month, "days": days,
+            "stats": {"done": done, "days": len(active), "hosted": hosted, "upcoming": sum(1 for v in days.values() for e in v if e["state"] == "upcoming"),
+                      "by_sport": [{"sport": k, "count": v} for k, v in top]}}
+
+
+
 # ---------- 프로필 / 차단 / 매너 내역 ----------
+# ---------- 친구 (양방향: 요청 → 수락) ----------
+_hits = defaultdict(deque)
+
+
+def rate_ok(kind, key, limit, window):
+    """(종류, 키)별 슬라이딩 윈도 제한. 넘으면 False."""
+    now = time.time()
+    q = _hits[(kind, key)]
+    while q and q[0] < now - window:
+        q.popleft()
+    if len(q) >= limit:
+        return False
+    q.append(now)
+    return True
+
+
+def client_ip(request):
+    """실제 접속자 주소. 이 서버는 프록시 뒤에 있어 request.client 는 프록시 주소다.
+    프록시가 X-Real-IP 를 항상 덮어써서 보내므로(위조 불가, 직접 확인함) 그 값을 쓴다. X-Forwarded-For 는 앞부분을 사용자가 채울 수 있어 마지막 값만 본다."""
+    h = request.headers
+    ip = (h.get("x-real-ip") or "").strip()
+    if not ip:
+        ip = (h.get("x-forwarded-for") or "").split(",")[-1].strip()
+    if not ip and request.client:
+        ip = request.client.host
+    return ip[:64] or "-"
+
+
+def limit_or_429(kind, key, limit, window, msg="요청이 너무 많아요. 잠시 후 다시 시도하세요"):
+    if not rate_ok(kind, key, limit, window):
+        raise HTTPException(429, msg)
+
+
+FRIEND_PENDING_MAX = 30   # 내가 보낸 '대기 중' 요청 상한 (스팸 방지)
+FRIEND_MAX = 200
+
+
+def friend_state(c, me_id, other):
+    """me 기준 상대와의 관계: none · friends · sent(내가 요청함) · received(상대가 요청함)"""
+    if not me_id or me_id == other:
+        return "none"
+    r = c.execute("SELECT from_id,status FROM friends WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?)",
+                  (me_id, other, other, me_id)).fetchone()
+    if not r:
+        return "none"
+    if r["status"] == "accepted":
+        return "friends"
+    return "sent" if r["from_id"] == me_id else "received"
+
+
+def _blocked_either(c, a, b):
+    return bool(c.execute("SELECT 1 FROM blocks WHERE (user_id=? AND blocked_id=?) OR (user_id=? AND blocked_id=?)", (a, b, b, a)).fetchone())
+
+
+def _friend_row(c, uid):
+    u = c.execute("SELECT id,nickname FROM users WHERE id=?", (uid,)).fetchone()
+    top = sorted(sport_levels(c, uid), key=lambda x: (-x["lv"], -x["count"]))[:1]
+    return {"id": u["id"], "nickname": u["nickname"], "top": top[0] if top else None}
+
+
+@router.get("/users/search")
+def user_search(q: str = "", me_id=Depends(uid_dep)):
+    need(me_id)
+    q = (q or "").strip()[:12]
+    if not q:
+        return []
+    if not rate_ok("usearch", me_id, 40, 60):
+        raise HTTPException(429, "검색을 너무 자주 하고 있어요. 잠시 후 다시 시도하세요")
+    c = conn()
+    like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = c.execute("SELECT id,nickname FROM users WHERE id!=? AND nickname LIKE ? ESCAPE '\\' "
+                     "ORDER BY (lower(nickname)=lower(?)) DESC, (nickname LIKE ? ESCAPE '\\') DESC, length(nickname), nickname LIMIT 10",
+                     (me_id, like, q, like[1:])).fetchall()
+    out = [{"id": r["id"], "nickname": r["nickname"], "state": friend_state(c, me_id, r["id"])}
+           for r in rows if not c.execute("SELECT 1 FROM blocks WHERE user_id=? AND blocked_id=?", (r["id"], me_id)).fetchone()]
+    c.close()
+    return out
+
+
+@router.get("/friends")
+def friends_list(me_id=Depends(uid_dep)):
+    need(me_id)
+    c = conn()
+    acc = [r[0] if r[1] == me_id else r[1] for r in c.execute(
+        "SELECT from_id,to_id FROM friends WHERE status='accepted' AND (from_id=? OR to_id=?)", (me_id, me_id))]
+    inc = [r[0] for r in c.execute("SELECT from_id FROM friends WHERE to_id=? AND status='pending' ORDER BY created DESC", (me_id,))]
+    out = [r[0] for r in c.execute("SELECT to_id FROM friends WHERE from_id=? AND status='pending' ORDER BY created DESC", (me_id,))]
+    res = {"friends": sorted([_friend_row(c, u) for u in acc], key=lambda x: x["nickname"]),
+           "incoming": [_friend_row(c, u) for u in inc], "outgoing": [_friend_row(c, u) for u in out]}
+    c.close()
+    return res
+
+
+@router.get("/friends/count")
+def friends_incoming_count(me_id=Depends(uid_dep)):
+    if not me_id:
+        return {"incoming": 0}
+    c = conn()
+    n = c.execute("SELECT COUNT(*) FROM friends WHERE to_id=? AND status='pending'", (me_id,)).fetchone()[0]
+    c.close()
+    return {"incoming": n}
+
+
+@router.post("/friends/{uid}")
+def friend_request(uid: int, me_id=Depends(uid_dep)):
+    need(me_id)
+    if uid == me_id:
+        raise HTTPException(400, "나 자신에게는 친구 요청을 보낼 수 없어요")
+    c = conn()
+    try:
+        u = c.execute("SELECT nickname FROM users WHERE id=?", (uid,)).fetchone()
+        if not u:
+            raise HTTPException(404, "없는 사용자입니다")
+        if _blocked_either(c, me_id, uid):
+            raise HTTPException(400, "친구 요청을 보낼 수 없는 사용자예요")
+        st = friend_state(c, me_id, uid)
+        if st == "friends":
+            raise HTTPException(400, "이미 친구예요")
+        if st == "sent":
+            raise HTTPException(400, "이미 친구 요청을 보냈어요")
+        if st == "received":   # 상대가 먼저 보낸 요청이 있으면 바로 수락 처리
+            c.execute("UPDATE friends SET status='accepted' WHERE from_id=? AND to_id=?", (uid, me_id))
+            c.commit()
+            _notify_friend(c, uid, me_id, "accepted")
+            return {"state": "friends"}
+        if not rate_ok("freq", me_id, 20, 3600):   # 요청·취소를 반복해 상대에게 알림을 퍼붓는 것을 막는다
+            raise HTTPException(429, "친구 요청을 너무 많이 보냈어요. 잠시 후 다시 시도하세요")
+        if c.execute("SELECT COUNT(*) FROM friends WHERE from_id=? AND status='pending'", (me_id,)).fetchone()[0] >= FRIEND_PENDING_MAX:
+            raise HTTPException(429, "대기 중인 친구 요청이 너무 많아요. 상대가 수락하거나 요청을 취소한 뒤 다시 보내 주세요")
+        if c.execute("SELECT COUNT(*) FROM friends WHERE status='accepted' AND (from_id=? OR to_id=?)", (me_id, me_id)).fetchone()[0] >= FRIEND_MAX:
+            raise HTTPException(400, f"친구는 최대 {FRIEND_MAX}명까지 만들 수 있어요")
+        c.execute("INSERT INTO friends(from_id,to_id,status,created) VALUES(?,?,'pending',?)", (me_id, uid, datetime.now().isoformat()))
+        c.commit()
+        _notify_friend(c, me_id, uid, "request")
+        return {"state": "sent"}
+    finally:
+        c.close()
+
+
+def _notify_friend(c, actor, target, kind):
+    name = c.execute("SELECT nickname FROM users WHERE id=?", (actor,)).fetchone()["nickname"]
+    if kind == "request":
+        push.notify(target, actor, "friend", "친구 요청이 왔어요 👥", f"{name}님이 친구가 되고 싶어 해요.", "#/friends")   # 같은 사람이 보낸 요청 알림은 한 번만
+    else:
+        push.notify(target, -actor, "friend", "친구가 됐어요 🎉", f"{name}님이 친구 요청을 수락했어요.", f"#/user/{actor}")
+
+
+@router.post("/friends/{uid}/accept")
+def friend_accept(uid: int, me_id=Depends(uid_dep)):
+    need(me_id)
+    c = conn()
+    try:
+        if _blocked_either(c, me_id, uid):
+            raise HTTPException(400, "수락할 수 없는 요청이에요")
+        cur = c.execute("UPDATE friends SET status='accepted' WHERE from_id=? AND to_id=? AND status='pending'", (uid, me_id))
+        if cur.rowcount == 0:
+            raise HTTPException(404, "받은 친구 요청이 없어요")
+        c.commit()
+        _notify_friend(c, me_id, uid, "accepted")
+        return {"state": "friends"}
+    finally:
+        c.close()
+
+
+@router.delete("/friends/{uid}")
+def friend_remove(uid: int, me_id=Depends(uid_dep)):
+    """요청 취소 · 받은 요청 거절 · 친구 끊기를 한 번에 처리 (둘 사이의 행을 지운다)."""
+    need(me_id)
+    c = conn()
+    c.execute("DELETE FROM friends WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?)", (me_id, uid, uid, me_id))
+    c.commit()
+    c.close()
+    return {"state": "none"}
+
+
+
+def _can_see_record(c, me_id, uid):
+    """상대의 노쇼 기록을 볼 수 있는 사람: 로그인했고, 같은 모집에 함께했거나(모집자·참가자) 친구인 경우."""
+    if not me_id:
+        return False
+    if friend_state(c, me_id, uid) == "friends":
+        return True
+    return bool(c.execute(
+        "SELECT 1 FROM posts p WHERE (p.host_id=?1 OR EXISTS(SELECT 1 FROM joins j WHERE j.post_id=p.id AND j.user_id=?1)) "
+        "AND (p.host_id=?2 OR EXISTS(SELECT 1 FROM joins j WHERE j.post_id=p.id AND j.user_id=?2)) LIMIT 1", (me_id, uid)).fetchone())
+
+
 @router.get("/users/{uid}")
 def user_profile(uid: int, me_id=Depends(uid_dep)):
     c = conn()
@@ -268,8 +555,14 @@ def user_profile(uid: int, me_id=Depends(uid_dep)):
     if not u:
         c.close()
         raise HTTPException(404, "없는 사용자입니다")
+    stats = user_stats(c, uid)
+    if me_id != uid and not _can_see_record(c, me_id, uid):   # 노쇼 카드·횟수·정지 기간은 민감 정보라 아무에게나 보여 주지 않는다
+        for k in ("noshow", "late_cancel", "praise_received", "praise_sent"):
+            stats.pop(k, None)
+        stats["card"] = {"hidden": True}
     out = {"id": u["id"], "nickname": u["nickname"], "sports": json.loads(u["sports"] or "[]"),
-           "stats": user_stats(c, uid), "is_me": me_id == uid, "blocked": False}
+           "stats": stats, "is_me": me_id == uid, "blocked": False,
+           "friend": friend_state(c, me_id, uid)}
     if me_id:
         out["blocked"] = bool(c.execute("SELECT 1 FROM blocks WHERE user_id=? AND blocked_id=?", (me_id, uid)).fetchone())
     c.close()
@@ -283,6 +576,7 @@ def block(uid: int, me_id=Depends(uid_dep)):
         raise HTTPException(400, "나 자신은 차단할 수 없어요")
     c = conn()
     c.execute("INSERT OR IGNORE INTO blocks VALUES(?,?)", (me_id, uid))
+    c.execute("DELETE FROM friends WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?)", (me_id, uid, uid, me_id))   # 차단하면 친구·요청도 끊는다
     c.commit()
     c.close()
     return {"ok": True}
@@ -311,7 +605,7 @@ def my_manner(me_id=Depends(uid_dep)):
     return out
 
 
-# ---------- 노쇼 신고 / 경기 후 매너 투표 ----------
+# ---------- 노쇼 신고 ----------
 def _post(c, pid):
     r = c.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
     if not r:
@@ -402,80 +696,7 @@ def retract_noshow(pid: int, target: int, me_id=Depends(uid_dep)):
     return {"ok": True}
 
 
-class VoteIn(BaseModel):
-    value: int
-    tags: list[str] = []   # 👎 일 때만 사용: VOTE_TAGS 중 선택
-    reason: str = ""       # 👎 일 때만 사용: 직접 입력 (최대 100자)
-
-
-def _vote_check(c, pid, me_id, to):
-    p = _post(c, pid)
-    en, now = end_of(p), datetime.now()
-    parts = {p["host_id"], *_members(c, pid)}
-    if me_id not in parts or to not in parts or to == me_id:
-        raise HTTPException(400, "같은 운동에 참여한 다른 사람에게만 투표할 수 있어요")
-    if not is_confirmed(c, p):
-        raise HTTPException(400, "매칭이 확정되지 않은 모집은 매너 투표를 하지 않아요")
-    if not en or now < en:
-        raise HTTPException(400, "운동이 끝난 뒤에 투표할 수 있어요")
-    if now > en + timedelta(hours=VOTE_HOURS):
-        raise HTTPException(400, "투표 기간(경기 종료 후 1일)이 지났어요")
-    applied = noshow_applied(c, pid)
-    if me_id in applied or to in applied:
-        raise HTTPException(400, "노쇼로 기록된 사람은 투표하거나 받을 수 없어요")
-
-
-@router.post("/posts/{pid}/vote/{to}")
-def vote(pid: int, to: int, v: VoteIn, me_id=Depends(uid_dep)):
-    need(me_id)
-    raise HTTPException(410, "매너 투표는 더 이상 운영하지 않아요")
-    if v.value not in (1, -1):
-        raise HTTPException(400, "투표 값이 올바르지 않아요")
-    c = conn()
-    _vote_check(c, pid, me_id, to)
-    c.execute("DELETE FROM manner_log WHERE user_id=? AND post_id=? AND from_id=? AND kind IN ('vote_up','vote_down')", (to, pid, me_id))
-    _log(c, to, pid, "vote_up" if v.value == 1 else "vote_down", me_id, _reason_pack(v.tags, v.reason) if v.value == -1 else None)
-    c.commit()
-    c.close()
-    return {"ok": True, "value": v.value}
-
-
-@router.delete("/posts/{pid}/vote/{to}")
-def unvote(pid: int, to: int, me_id=Depends(uid_dep)):
-    need(me_id)
-    raise HTTPException(410, "매너 투표는 더 이상 운영하지 않아요")
-    c = conn()
-    _vote_check(c, pid, me_id, to)
-    c.execute("DELETE FROM manner_log WHERE user_id=? AND post_id=? AND from_id=? AND kind IN ('vote_up','vote_down')", (to, pid, me_id))
-    c.commit()
-    c.close()
-    return {"ok": True}
-
-
-@router.get("/me/pending-votes")
-def pending_votes(me_id=Depends(uid_dep)):
-    """종료 후 아직 매너 투표를 다 안 한 확정 매치 (앱을 열었을 때 '오늘 매치 어떠셨나요?' 창에 쓴다)."""
-    return []   # 매너 투표 폐지
-    if not me_id:
-        return []
-    c = conn()
-    now = datetime.now()
-    out = []
-    rows = c.execute("SELECT * FROM posts WHERE date>=? AND (host_id=? OR id IN (SELECT post_id FROM joins WHERE user_id=?)) ORDER BY date DESC, time DESC",
-                     ((now - timedelta(days=3)).strftime("%Y-%m-%d"), me_id, me_id)).fetchall()
-    for p in rows:
-        en = end_of(p)
-        if not en or not (en <= now <= en + timedelta(hours=VOTE_HOURS)) or not is_confirmed(c, p):
-            continue
-        ex = post_extras(c, p, me_id, _members(c, p["id"]))
-        if ex["can_vote"] and ex["vote_left"] > 0:
-            out.append({"id": p["id"], "title": p["title"], "sport": p["sport"], "date": p["date"], "time": p["time"],
-                        "left": ex["vote_left"]})
-    c.close()
-    return out
-
-
-# ---------- 시간 기반 작업: 시작 시점 확정 기록 + 종료 시 투표 요청 알림 ----------
+# ---------- 시간 기반 작업: 시작 시점 확정 기록 ----------
 def tick():
     now = datetime.now()
     now_s = now.strftime("%Y-%m-%d %H:%M")
@@ -485,17 +706,7 @@ def tick():
         n = c.execute("SELECT COUNT(*) FROM joins WHERE post_id=?", (p["id"],)).fetchone()[0] + 1
         c.execute("UPDATE posts SET start_confirmed=? WHERE id=?", (1 if n >= p["capacity"] else 0, p["id"]))
     c.commit()
-    # 2) 확정된 매치가 끝났으면 참여자 전원에게 투표 요청 (사용자·모집글당 1번)
-    jobs = []
-    for p in c.execute("SELECT * FROM posts WHERE start_confirmed=1 AND date>=?", ((now - timedelta(days=3)).strftime("%Y-%m-%d"),)).fetchall():
-        en = end_of(p)
-        if False:  # 매너 투표 폐지: 투표 요청 알림을 보내지 않는다
-            jobs.append((p, [p["host_id"], *_members(c, p["id"])]))
     c.close()
-    for p, users in jobs:
-        for u in users:
-            push.notify(u, p["id"], "vote", "오늘 매치 어떠셨나요? 🙌",
-                        f'‘{p["title"]}’에서 함께한 분들께 매너 점수 투표를 남겨 주세요.', f'#/vote/{p["id"]}')
 
 
 def _loop():

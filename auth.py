@@ -96,7 +96,16 @@ def norm_email(raw):
     m = re.fullmatch(r"([a-z0-9][a-z0-9._+-]{0,63})@([a-z0-9.-]+)", e)
     if not m or m.group(2) not in domains():
         return None
-    return e
+    local = m.group(1).split("+", 1)[0]   # 'abc+1@학교' 같은 별칭은 같은 사서함이다 → 한 학생이 계정을 여러 개 만드는 것을 막는다
+    if not local:
+        return None
+    return f"{local}@{m.group(2)}"
+
+
+def raw_email(raw):
+    """별칭(+)을 떼기 전의 주소 — 별칭 차단 이전에 가입한 계정이 로그인할 수 있게 하는 용도로만 쓴다."""
+    e = (raw or "").strip().lower()
+    return e if re.fullmatch(r"([a-z0-9][a-z0-9._+-]{0,63})@([a-z0-9.-]+)", e) else None
 
 
 # ---------- 메일 발송 ----------
@@ -189,16 +198,20 @@ def verify_code(email, code):
     eh = H("email", email)
     c = conn()
     try:
-        r = c.execute("SELECT * FROM auth_codes WHERE email_hash=?", (eh,)).fetchone()
-        if not r or r["expires"] < now:
-            raise AuthError(400, "코드가 없거나 만료됐어요. 새 코드를 받아주세요")
-        if r["tries"] >= MAX_TRIES:
+        # 시도 한 번을 '먼저' 원자적으로 차감한다 (읽고 → 비교하고 → 올리는 방식은 동시 요청으로 5회 제한을 우회할 수 있다)
+        cur = c.execute("UPDATE auth_codes SET tries=tries+1 WHERE email_hash=? AND tries<? AND expires>=?", (eh, MAX_TRIES, now))
+        c.commit()
+        if cur.rowcount == 0:
+            r = c.execute("SELECT expires,tries FROM auth_codes WHERE email_hash=?", (eh,)).fetchone()
+            if not r or r["expires"] < now:
+                raise AuthError(400, "코드가 없거나 만료됐어요. 새 코드를 받아주세요")
             raise AuthError(429, "시도 횟수를 넘었어요. 새 코드를 받아주세요")
-        if not hmac.compare_digest(r["code_hash"], H("code", eh + (code or "").strip())):
-            c.execute("UPDATE auth_codes SET tries=tries+1 WHERE email_hash=?", (eh,))
-            c.commit()
-            raise AuthError(400, f"코드가 맞지 않아요 ({MAX_TRIES - r['tries'] - 1}번 남음)")
-        c.execute("DELETE FROM auth_codes WHERE email_hash=?", (eh,))  # 한 번 쓴 코드는 폐기
+        r = c.execute("SELECT code_hash,tries FROM auth_codes WHERE email_hash=?", (eh,)).fetchone()
+        if not r or not hmac.compare_digest(r["code_hash"], H("code", eh + (code or "").strip())):
+            raise AuthError(400, f"코드가 맞지 않아요 ({max(0, MAX_TRIES - (r['tries'] if r else MAX_TRIES))}번 남음)")
+        # 한 번 쓴 코드는 폐기 — 동시에 같은 코드로 두 번 통과하지 못하게 삭제에 성공한 쪽만 인정한다
+        if c.execute("DELETE FROM auth_codes WHERE email_hash=? AND code_hash=?", (eh, r["code_hash"])).rowcount == 0:
+            raise AuthError(400, "코드가 없거나 만료됐어요. 새 코드를 받아주세요")
         c.commit()
         return eh
     finally:

@@ -11,13 +11,27 @@ import push, auth, social, community
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(BASE, "suplay.db")
-SPORTS = ["축구", "풋살", "농구", "배드민턴", "탁구", "러닝", "볼링"]
+SPORTS = ["축구", "풋살", "농구", "배드민턴", "테니스", "탁구", "러닝", "볼링"]
 FREE_SPORTS = ("러닝", "볼링")   # 입문자~선수 수준 대신 페이스(러닝)·에버리지(볼링)를 글로 직접 적는 종목
 DEFAULT_NOTE = "매너있고 재밌게 하고 싶습니다!"
 TITLE_MAX, PLACE_MAX, NOTE_MAX, DETAILS_MAX = 40, 40, 200, 2000   # 프론트 maxlength 와 같은 값 (API 직접 호출 우회 방지)
 LEVELS = ["선수 출신", "숙련자", "중급자", "초급자", "입문자"]  # PDF: 선출›비선출›취미›관심›처음
 
-app = FastAPI()
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)   # API 명세(/docs)를 공개하지 않는다
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    h = resp.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "same-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), payment=()")   # 위치(geolocation)는 '내 위치로 검색'에 쓰므로 막지 않는다
+    # 이 앱은 외부 스크립트·이미지·글꼴을 쓰지 않는다 → 같은 출처만 허용 (인라인 스크립트가 있어 'unsafe-inline' 은 남긴다)
+    h.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                 "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+    return resp
 
 
 def db():
@@ -135,7 +149,7 @@ class JoinIn(BaseModel):
 
 @app.get("/api/meta")
 def meta():
-    return {"sports": SPORTS, "levels": LEVELS, "vote_tags": social.VOTE_TAGS, "reason_max": social.REASON_MAX}
+    return {"sports": SPORTS, "levels": LEVELS}
 
 
 def auth_uid(x_token: Optional[str] = Header(None), request: Request = None):
@@ -185,7 +199,8 @@ def auth_config():
 
 
 @app.post("/api/auth/request")
-def auth_request(p: EmailIn):
+def auth_request(p: EmailIn, request: Request):
+    social.limit_or_429("auth_req", social.client_ip(request), 30, 3600)   # 학교 와이파이처럼 한 주소를 여럿이 쓸 수 있어 넉넉하게
     email = auth.norm_email(p.email)
     if not email:
         raise HTTPException(400, "학교 메일(@" + ", @".join(auth.domains()) + ")만 사용할 수 있어요")
@@ -196,7 +211,8 @@ def auth_request(p: EmailIn):
 
 
 @app.post("/api/auth/verify")
-def auth_verify(p: VerifyIn):
+def auth_verify(p: VerifyIn, request: Request):
+    social.limit_or_429("auth_verify", social.client_ip(request), 60, 600)
     email = auth.norm_email(p.email)
     if not email:
         raise HTTPException(400, "학교 메일 형식이 아니에요")
@@ -209,7 +225,8 @@ def auth_verify(p: VerifyIn):
 
 
 @app.post("/api/auth/login")
-def auth_login(p: LoginIn):
+def auth_login(p: LoginIn, request: Request):
+    social.limit_or_429("auth_login", social.client_ip(request), 60, 600)   # 로그인은 요청마다 scrypt 를 돌려 CPU 를 많이 쓴다 → 주소별 상한
     email = auth.norm_email(p.email)
     if not email:
         raise HTTPException(400, "학교 메일 주소를 입력하세요")
@@ -217,6 +234,9 @@ def auth_login(p: LoginIn):
     _auth(auth.check_lock, eh)
     c = db()
     u = c.execute("SELECT * FROM users WHERE email_hash=?", (eh,)).fetchone()
+    raw = auth.raw_email(p.email)
+    if not u and raw and raw != email:   # 별칭(+) 차단 이전에 '+별칭 주소 그대로' 가입한 옛 계정
+        u = c.execute("SELECT * FROM users WHERE email_hash=?", (auth.H("email", raw),)).fetchone()
     c.close()
     ok = auth.check_pw(p.password, u["password_hash"] if u else None)
     if not (u and u["password_hash"] and ok):  # 없는 메일·비밀번호 미설정·오답 모두 같은 응답
@@ -227,7 +247,8 @@ def auth_login(p: LoginIn):
 
 
 @app.post("/api/auth/password")
-def auth_password(p: PasswordIn):
+def auth_password(p: PasswordIn, request: Request):
+    social.limit_or_429("auth_pw", social.client_ip(request), 30, 3600)
     """메일 인증을 마친 기존 가입자의 비밀번호 설정/재설정. 기존 로그인은 모두 해제한다."""
     eh = _auth(auth.use_ticket, p.ticket)
     _auth(auth.valid_pw, p.password)
@@ -245,8 +266,22 @@ def auth_password(p: PasswordIn):
     return {"token": auth.new_session(u["id"]), "user": user_out(u)}
 
 
+@app.get("/api/auth/nickname")
+def nickname_check(request: Request, nick: str = ""):
+    """가입 화면에서 닉네임 중복을 미리 확인 (대소문자·공백만 다른 닉네임도 같은 것으로 본다)."""
+    social.limit_or_429("nickchk", social.client_ip(request), 60, 60, "잠시 후 다시 시도하세요")   # 프록시 뒤라 실제 접속자 주소(X-Real-IP)로 센다
+    nick = (nick or "").strip()[:40]
+    if not (1 <= len(nick) <= 12):
+        return {"ok": False, "msg": "닉네임은 1~12자로 입력하세요"}
+    c = db()
+    dup = c.execute("SELECT 1 FROM users WHERE lower(replace(nickname,' ',''))=lower(replace(?,' ',''))", (nick,)).fetchone()
+    c.close()
+    return {"ok": not dup, "msg": "이미 사용 중인 닉네임입니다" if dup else "사용할 수 있는 닉네임이에요"}
+
+
 @app.post("/api/auth/signup")
-def auth_signup(p: SignupIn):
+def auth_signup(p: SignupIn, request: Request):
+    social.limit_or_429("auth_signup", social.client_ip(request), 30, 3600)
     eh = _auth(auth.use_ticket, p.ticket)
     nick = (p.nickname or "").strip()
     if not (1 <= len(nick) <= 12):
@@ -258,7 +293,7 @@ def auth_signup(p: SignupIn):
     pwh = auth.hash_pw(p.password)
     c = db()
     try:
-        old = c.execute("SELECT * FROM users WHERE nickname=?", (nick,)).fetchone()
+        old = c.execute("SELECT * FROM users WHERE lower(replace(nickname,' ',''))=lower(replace(?,' ',''))", (nick,)).fetchone()
         if old:
             raise HTTPException(409, "이미 사용 중인 닉네임입니다")   # 메일 연결 전의 옛 계정도 가져갈 수 없다 (닉네임만 아는 사람의 계정 탈취 방지)
         else:
@@ -324,7 +359,14 @@ def post_out(c, r, uid=None, full=False):
            "members": [{"id": m["id"], "nickname": m["nickname"], "level": m["level"]}
                        for m in members],
            "praised": []}
-    if full:  # 상세 화면: 출석 체크·매너 투표 정보
+    if full:  # 상세 화면: 이 종목 활동 레벨 + 출석 체크·매너 투표 정보
+        cnt = social.played_in_sport(c, [r["host_id"], *[m["id"] for m in members]], r["sport"])
+        lv = lambda u: social.level_of(cnt.get(u, 0))
+        out["host_lv"] = lv(r["host_id"])
+        out["host_friend"] = social.friend_state(c, uid, r["host_id"])
+        for o in out["members"]:
+            o["lv"] = lv(o["id"])
+            o["friend"] = social.friend_state(c, uid, o["id"])
         out.update(social.post_extras(c, r, uid, [m["id"] for m in members]))
     return out
 
@@ -358,7 +400,11 @@ def one_post(pid: int, x_uid: Optional[int] = Depends(auth_uid)):
 @app.post("/api/posts/{pid}/fav")
 def fav(pid: int, x_uid: Optional[int] = Depends(auth_uid)):
     me(x_uid)
+    social.limit_or_429("fav", x_uid, 120, 3600)
     c = db()
+    if not c.execute("SELECT 1 FROM posts WHERE id=?", (pid,)).fetchone():   # 없는 글 번호로 즐겨찾기가 쌓이지 않게
+        c.close()
+        raise HTTPException(404, "모집글이 없습니다")
     c.execute("INSERT OR IGNORE INTO favs VALUES(?,?)", (pid, x_uid))
     c.commit()
     c.close()
@@ -423,6 +469,7 @@ def _validate_post(p):
 @app.post("/api/posts")
 def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
     me(x_uid)
+    social.limit_or_429("post_new", x_uid, 10, 3600, "모집글을 너무 많이 올리고 있어요. 잠시 후 다시 시도하세요")
     title, note, want_txt, et, st = _validate_post(p)
     if st <= datetime.now():
         raise HTTPException(400, "시작 시각은 지금보다 뒤여야 해요")
@@ -441,6 +488,7 @@ def new_post(p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
 def edit_post(pid: int, p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
     """모집글 수정 (모집자 본인, 시작 전만). 종목은 못 바꾸고, 신청자가 있으면 수준 조건도 못 바꾼다. 인원은 현재 참가자 수 밑으로 못 줄인다."""
     me(x_uid)
+    social.limit_or_429("post_edit", x_uid, 12, 3600, "모집글을 너무 자주 수정하고 있어요. 참가자에게 알림이 가니 잠시 후 다시 시도하세요")
     c = db()
     r = c.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
     if not r or r["host_id"] != x_uid:
@@ -496,6 +544,7 @@ def edit_post(pid: int, p: PostIn, x_uid: Optional[int] = Depends(auth_uid)):
 @app.post("/api/posts/{pid}/join")
 def join(pid: int, j: JoinIn, x_uid: Optional[int] = Depends(auth_uid)):
     me(x_uid)
+    social.limit_or_429("join", x_uid, 60, 3600)
     c = db()
     try:
         c.execute("BEGIN IMMEDIATE")   # 쓰기 잠금을 먼저 잡아 '마감 확인 → 등록'이 동시에 끼어들 수 없게 한다 (정원 초과 방지)
