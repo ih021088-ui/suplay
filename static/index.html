@@ -322,7 +322,7 @@ const kstNow=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Seou
 const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const HEART='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.5 5c2 0 3.5 1.2 5.5 3.2C14 6.2 15.5 5 17.5 5 21 5 22.8 8.6 21.5 11.8 19.5 16.4 12 21 12 21z"/></svg>';
 let META={sports:[],levels:[]},ME=null,ALL=[],TIMER=null,NAV=0;   // NAV: 화면 이동(route) 횟수
-const F={sport:'',date:'',levels:new Set(),urgent:false,after:'',hide:false,beginner:false,q:''};
+const F={sport:'',date:'',levels:new Set(),urgent:false,after:'',hide:false,q:''};
 try{ME=JSON.parse(localStorage.getItem('suplay_me')||'null')}catch(e){}
 
 const TOK_KEY='suplay_tok';let TOK='';try{TOK=localStorage.getItem(TOK_KEY)||''}catch(e){}
@@ -464,7 +464,7 @@ const lvOk=p=>{if(!F.levels.size)return true;const any=!p.levels.length,pk=[...F
 function filtered(favOnly){
   const q=F.q.trim().toLowerCase();
   return ALL.filter(p=>!p.past&&(!favOnly||p.faved)&&(!F.date||p.date===F.date)&&(!F.sport||p.sport===F.sport)
-   &&lvOk(p)&&(!F.beginner||!p.levels.length||p.levels.some(l=>['초급자','입문자'].includes(l)))
+   &&lvOk(p)
    &&(!F.hide||!p.closed)&&(!F.urgent||urgent(p))&&(!F.after||p.time>=F.after)
    &&(!q||(p.title+p.place+p.host).toLowerCase().includes(q)));
 }
@@ -497,11 +497,10 @@ function filterPanel(){
   const t=(k,label,on)=>`<button class="chip tg ${on?'on':''}" data-f="${k}">${on?'✓ ':''}${label}</button>`;
   const r=(k,label,on)=>`<button class="chip rd ${on?'on':''}" data-f="${k}">${label}</button>`;
   const lv=v=>`<button class="chip tg ${F.levels.has(v)?'on':''}" data-lv="${v}">${F.levels.has(v)?'✓ ':''}${v}</button>`;
-  return `<h4>상태 <span class="hint">여러 개 가능</span></h4><div class="grp">${t('urgent','마감임박',F.urgent)}</div>
-  <h4>시간 <span class="hint">하나만</span></h4><div class="grp">${r('t18','18시 이후',F.after==='18:00')}${r('t20','20시 이후',F.after==='20:00')}</div>
+  return `<h4>시간 <span class="hint">하나만</span></h4><div class="grp">${r('t18','18시 이후',F.after==='18:00')}${r('t20','20시 이후',F.after==='20:00')}</div>
   <h4>종목 <span class="hint">하나만</span></h4><div class="grp"><button class="chip rd ${F.sport===''?'on':''}" data-sport="">전체</button>${META.sports.map(s=>`<button class="chip rd ${F.sport===s?'on':''}" data-sport="${s}">${EMO[s]} ${s}</button>`).join('')}</div>
   <h4>실력 <span class="hint">여러 개 가능</span></h4><div class="grp">${lv('아무나')}${META.levels.slice().reverse().map(l=>lv(l)).join('')}</div>
-  <h4>기타</h4><div class="grp">${t('beginner','🔰 입문자 환영',F.beginner)}</div>`;
+  <h4>기타</h4><div class="grp">${t('urgent','🔥 마감임박',F.urgent)}</div>`;
 }
 const SLIDES=[['s1','동아리 없이, 오늘 저녁 운동','회비·정기 모임 부담 없이 원하는 종목과 시간에 맞춰 참여하세요','🏃'],
  ['s2','인원이 부족하신가요?','풋살 10명 중 8명이 모였다면, 남은 2명을 SU:PLAY에서 바로 모집해요','🥅'],
@@ -511,7 +510,7 @@ async function renderList(favOnly=false,fetch_=true){
   const keep=document.querySelector('.filters.open')?true:false;
   $('#main').innerHTML=`${favOnly?'<h2 style="margin:24px 0 4px">관심 모집</h2>':`
   <div class="qchips" id="qc"><button class="chip rd ${F.sport===''?'on':''}" data-sport="">전체</button>${META.sports.map(s=>`<button class="chip rd ${F.sport===s?'on':''}" data-sport="${s}">${EMO[s]} ${s}</button>`).join('')}
-   <span class="vsep"></span><button class="chip tg ${F.beginner?'on':''}" data-f="beginner">${F.beginner?'✓ ':''}🔰 입문자 환영</button><button class="chip tg ${F.urgent?'on':''}" data-f="urgent">${F.urgent?'✓ ':''}🔥 마감임박</button></div>
+   <span class="vsep"></span><button class="chip tg ${F.urgent?'on':''}" data-f="urgent">${F.urgent?'✓ ':''}🔥 마감임박</button></div>
   <div class="banner" id="bn">${SLIDES.map((s,i)=>`<div class="slide ${s[0]} ${i?'':'on'}"><h2>${s[1]}</h2><p>${s[2]}</p><div class="em">${s[3]}</div></div>`).join('')}<div class="dots">${SLIDES.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>`}
   <div class="layout" style="${favOnly?'margin-top:16px':''}"><aside class="filters ${keep?'open':''}" id="fp">${filterPanel()}</aside>
   <section><div class="dates" id="ds">${dateStrip()}</div>
@@ -521,7 +520,7 @@ async function renderList(favOnly=false,fetch_=true){
   const m=$('#main');
   m.onclick=e=>{
     const f=e.target.closest('[data-f]');if(f){const k=f.dataset.f;
-      if(k==='urgent'||k==='hide'||k==='beginner')F[k]=!F[k];
+      if(k==='urgent'||k==='hide')F[k]=!F[k];
       else if(k==='t18')F.after=F.after==='18:00'?'':'18:00';else if(k==='t20')F.after=F.after==='20:00'?'':'20:00';
       return renderList(favOnly,false)}
     const s=e.target.closest('[data-sport]');if(s){F.sport=F.sport===s.dataset.sport?'':s.dataset.sport;return renderList(favOnly,false)}
@@ -586,7 +585,7 @@ async function renderDetail(id){
    ${p.note?`<h2>상세 설명</h2><div style="white-space:pre-wrap">${esc(p.note)}</div>`:''}
    ${FREE[p.sport]?'':`<h2>참여자 레벨</h2><div class="avg">🏅 평균 레벨 <b>${esc(avg)}</b></div>
    <div class="dist">${LV_ASC.map((l,i)=>{const pc=Math.round(cnt[i]/people.length*100);return `<div class="col"><div class="tr"><div class="fl" style="height:${pc}%"></div></div><b>${pc}%</b>${l}</div>`}).join('')}</div>`}
-   <h2>참여자 (${p.count}명)</h2>${people.map(m=>memberRow(p,m)).join('')}${reportHelp(p)}
+   <h2>참여자 (${p.count}명)</h2>${noshowBar(p)}${people.map(m=>memberRow(p,m)).join('')}${reportHelp(p)}
    <h2>위치</h2><div style="font-weight:700">📍 ${esc(p.place)}</div>${p.place_addr?`<div class="meta">${esc(p.place_addr)}</div>`:''}
    <div style="margin-top:6px"><button class="link" id="cp">장소 복사</button><a class="link" target="_blank" rel="noopener" href="https://map.naver.com/p/search/${encodeURIComponent(p.place_addr?p.place+' '+p.place_addr:p.place)}">네이버 지도에서 보기 ↗</a></div>
    <h2>이용 안내</h2>
@@ -610,6 +609,7 @@ async function renderDetail(id){
         await api(`posts/${id}/join`,'DELETE');renderDetail(id)}
       else if(t.id==='del'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 삭제할까요? (한 번 더)';return}await api(`posts/${id}`,'DELETE');location.hash='#/'}
       else if(t.dataset.fr){const r=await api(`friends/${t.dataset.fr}`,'POST');toast(r.state==='friends'?'친구가 됐어요 🎉':'친구 요청을 보냈어요');renderDetail(id)}
+      else if(t.id==='nsbtn'){nsDlg(p,id)}
       else if(t.dataset.rep){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='정말 신고할까요? (한 번 더)';return}
         const r=await api(`posts/${id}/noshow/${t.dataset.rep}`,'POST');toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 확인되면 반영돼요');renderDetail(id)}
       else if(t.dataset.unrep){await api(`posts/${id}/noshow/${t.dataset.unrep}`,'DELETE');renderDetail(id)}
@@ -880,6 +880,20 @@ function memberRow(p,m){
    ${ME&&!self?(m.friend==='friends'?'<span class="bdg gray">👥 친구</span>':m.friend==='sent'?'<span class="bdg gray">요청 보냄</span>':m.friend==='received'?`<button class="sm pri" data-fr="${m.id}">🤝 친구 수락</button>`:p.ended&&!n.applied?`<button class="sm" data-fr="${m.id}">➕ 친구 추가</button>`:''):''}
    ${ME&&!self?`<a class="sm" href="#/dm/${m.id}">💬 쪽지</a>`:''}
    ${p.can_report&&!self?(n.mine?`<button class="sm" data-unrep="${m.id}">신고 취소</button>`:n.applied?'':`<button class="sm" data-rep="${m.id}">🚨 노쇼 신고</button>`):''}</div>`;
+}
+/* 운동 중·후에 '누군가 오지 않았어요' 를 바로 신고하는 배너와 창 (서버는 시작 시각부터 72시간 동안 신고를 받는다) */
+const noshowBar=p=>{if(!p.can_report)return '';const live=p.started&&!p.ended;
+  return `<div class="prog" style="margin:0 0 12px"><b>${live?'🚨 지금 운동 중인데 누가 안 왔나요?':'🚨 약속했는데 나오지 않은 사람이 있었나요?'}</b>
+   <div style="margin:6px 0 10px;font-size:13px;color:#4b5563">바로 신고할 수 있어요. 신고가 확인되면 노쇼 카드가 기록돼요.</div><button class="pri" id="nsbtn" style="width:100%">누군가 오지 않았어요</button></div>`};
+function nsDlg(p,id){
+  const people=[{id:p.host_id,nickname:p.host,host:1},...p.members].filter(m=>ME&&m.id!==ME.id&&!((p.noshow||{})[m.id]||{}).applied);
+  const d=open_(`<h3>누가 오지 않았나요?</h3><p class="meta">나오지 않은 사람을 골라 신고하세요. 모집자의 신고이거나 다른 참여자 과반수가 신고하면 노쇼로 기록돼요. 허위 신고는 하지 말아 주세요.</p>
+   ${people.length?people.map(m=>{const n=(p.noshow||{})[m.id]||{};return `<div class="mem"><span class="n">${m.host?'👑 ':''}${esc(m.nickname)}</span><span style="flex:1"></span>${n.mine?'<span class="bdg gray">신고함</span>':`<button class="sm" data-ns="${m.id}">🚨 이 사람이 안 왔어요</button>`}</div>`}).join(''):'<p class="meta">신고할 수 있는 참여자가 없어요.</p>'}
+   <div class="err" id="err"></div><div class="frow" style="margin-top:14px"><button class="ghost" id="c">닫기</button></div>`);
+  d.querySelector('#c').onclick=close_;
+  d.onclick=async e=>{const b=e.target.closest('[data-ns]');if(!b)return;
+    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 신고할까요? (한 번 더)';return}
+    try{const r=await api(`posts/${id}/noshow/${b.dataset.ns}`,'POST');close_();toast(r.applied?'노쇼로 기록됐어요':'신고했어요. 확인되면 반영돼요');renderDetail(id)}catch(x){d.querySelector('#err').textContent=x.message}};
 }
 const reportHelp=p=>p.can_report?`<p class="meta" style="margin-top:10px">나오지 않은 참여자는 🚨 노쇼 신고를 할 수 있어요. 신고가 확인되면 노쇼 카드(1회 🟨 옐로=경고, 2회부터 🟥 레드=이용 제한)가 기록돼요. 허위 신고는 하지 말아 주세요.</p>`:'';
 
